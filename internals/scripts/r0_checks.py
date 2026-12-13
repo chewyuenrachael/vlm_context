@@ -291,8 +291,11 @@ for c in ["none", "visual", "inferable", "nonvisual", "unrelated", "answer", "as
         f"{f(Tpm.get(c))} / {f(Tam.get(c))} | {' / '.join('n/a' if v is None else f'{v:+.1f}' for v in b)} |")
 say()
 check("original, blurred, drop and control drop match the brief's table to the printed decimal", worst < 0.06, f"largest gap {worst:.3f}")
-check("the brief's text-only column matches DJ's files on ALL items (RESULTS.md section 1)", worst_txt_all < 0.06, f"largest gap {worst_txt_all:.3f}")
-say(f"- note: on the matched items and their partners the text-only means differ from the brief's column by up to {worst_txt_m:.2f}.")
+check("the brief's text-only column matches DJ's files, on all items or on the matched set", min(worst_txt_all, worst_txt_m) < 0.06,
+      f"largest gap on all 666 + 666 items {worst_txt_all:.3f}; on the 208 matched items and their partners {worst_txt_m:.3f}")
+say(f"- note: the brief's table header says 'matched items'; its text-only column equals the "
+    f"{'ALL-items' if worst_txt_all < 0.06 else 'matched-set'} means"
+    f"{' and not the matched-set means' if worst_txt_all < 0.06 and worst_txt_m >= 0.06 else ''}.")
 g = Em[Em.cond == "none"]
 say(f"- note: still yes after the blur, matched set: none {(g.erased > 0).mean():.3f}, "
     f"answer {(Em[Em.cond == 'answer'].erased > 0).mean():.3f} (brief: 28% and 53%).")

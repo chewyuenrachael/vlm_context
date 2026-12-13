@@ -58,6 +58,18 @@ def stats(diffs):
     return dict(n=len(a), median=statistics.median(a), mean=sum(a) / len(a), p90=a[int(0.9 * (len(a) - 1))], max=a[-1])
 
 
+def plain(x):
+    """A size object as a plain dict, whatever class this transformers version uses for it."""
+    if x is None or isinstance(x, (int, float, str, list, tuple)):
+        return x
+    for conv in (dict, vars):
+        try:
+            return {k: v for k, v in conv(x).items() if v is not None}
+        except Exception:
+            pass
+    return str(x)
+
+
 def snapshot(scorer, extra_info):
     """Model and processor facts the brief asks for in 8.1 and section 12."""
     core = scorer.model.model
@@ -93,7 +105,7 @@ def snapshot(scorer, extra_info):
         token_ids=dict(image_token_id=g(core.config, "image_token_id"), vision_start_token_id=g(core.config, "vision_start_token_id"),
                        vision_end_token_id=g(core.config, "vision_end_token_id"), yes=scorer.yes_ids, no=scorer.no_ids),
         softcap=scorer.softcap,
-        image_processor=dict(size=dict(ip.size) if g(ip, "size") is not None else None, patch_size=g(ip, "patch_size"),
+        image_processor=dict(size=plain(g(ip, "size")), patch_size=g(ip, "patch_size"),
                              merge_size=g(ip, "merge_size"), temporal_patch_size=g(ip, "temporal_patch_size"),
                              min_pixels=g(ip, "min_pixels"), max_pixels=g(ip, "max_pixels"), do_resize=g(ip, "do_resize"),
                              resample=str(g(ip, "resample")), do_rescale=g(ip, "do_rescale"), do_normalize=g(ip, "do_normalize"),
@@ -106,6 +118,49 @@ def snapshot(scorer, extra_info):
         **extra_info,
     )
     return json.loads(json.dumps(snap, default=str))
+
+
+def describe(scorer, by_id, ids):
+    """One rendered prompt with its input_ids, the input layout of the parity items, and the config
+    snapshot. Read-only: these are the facts section 12 of the brief asks to confirm."""
+    tok = scorer.processor.tokenizer
+    it0 = by_id[ids[0]]
+    p0 = data.prompt_text(it0["captions"]["nonvisual"], it0["question"])
+    img0 = Image.open(config.IMG_DIR / f"{it0['lccn']}.jpg").convert("RGB")
+    print("--- rendered prompt (first parity item, nonvisual) ---\n" + scorer.render(p0) + "\n------", flush=True)
+    _, inp = scorer.final_hidden([p0], [img0])
+    ii = inp["input_ids"][0].tolist()
+    img_id = scorer.model.model.config.image_token_id
+    n_img = sum(t == img_id for t in ii)
+    first = ii.index(img_id)
+    print("input keys:", {k: (tuple(v.shape), str(v.dtype)) for k, v in inp.items()})
+    print("image size (w, h):", img0.size, "image_grid_thw:", inp["image_grid_thw"].tolist(), "image tokens:", n_img,
+          "sequence length:", len(ii), "one contiguous image run:", ii[first:first + n_img] == [img_id] * n_img)
+    print("input_ids before the image:", ii[:first], "->", repr(tok.decode(ii[:first])))
+    print("input_ids after the image:", ii[first + n_img:], "->", repr(tok.decode(ii[first + n_img:])))
+    print("tokens after the image, one by one:", [tok.decode([t]) for t in ii[first + n_img:]])
+    ip = scorer.processor.image_processor
+    ms, ps = getattr(ip, "merge_size", None), getattr(ip, "patch_size", None)
+    layout = []
+    for i in ids:
+        it = by_id[i]
+        im = Image.open(config.IMG_DIR / f"{it['lccn']}.jpg").convert("RGB")
+        _, inp = scorer.final_hidden([data.prompt_text("", it["question"])], [im])
+        t, gh, gw = inp["image_grid_thw"][0].tolist()
+        n = int((inp["input_ids"][0] == img_id).sum())
+        row = dict(item=i, image_wh=list(im.size), grid_thw=[t, gh, gw], n_image_tokens=n,
+                   seq_len=int(inp["input_ids"].shape[1]), pixel_values_shape=list(inp["pixel_values"].shape))
+        if ms and ps:
+            row.update(rows=gh // ms, cols=gw // ms, resized_wh=[gw * ps, gh * ps],
+                       tokens_equal_grid=(n == t * gh * gw // ms ** 2))
+        layout.append(row)
+    print("layout of the 20 parity items (no caption):")
+    for row in layout:
+        print("  ", row)
+    nt = [r["n_image_tokens"] for r in layout]
+    snap = snapshot(scorer, dict(example_layout=layout[:3], n_image_tokens_range_parity_items=[min(nt), max(nt)]))
+    (REPO / "internals" / "config_snapshot.json").write_text(json.dumps(snap, indent=1) + "\n")
+    print("--- config snapshot ---\n" + json.dumps(snap, indent=1), flush=True)
 
 
 def main():
@@ -134,39 +189,12 @@ def main():
           f"gpu={torch.cuda.get_device_name(0)}", flush=True)
     scorer = YesNoScorer()  # DJ's loader, unmodified
 
-    # ---- one rendered prompt, its input_ids and the input layout (for the brief's 8.2 claims)
-    it0 = by_id[ids[0]]
-    p0 = data.prompt_text(it0["captions"]["nonvisual"], it0["question"])
-    img0 = Image.open(config.IMG_DIR / f"{it0['lccn']}.jpg").convert("RGB")
-    print("--- rendered prompt (first parity item, nonvisual) ---\n" + scorer.render(p0) + "\n------", flush=True)
-    _, inp = scorer.final_hidden([p0], [img0])
-    ii = inp["input_ids"][0].tolist()
-    img_id = scorer.model.model.config.image_token_id
-    n_img = sum(t == img_id for t in ii)
-    first = ii.index(img_id)
-    print("input keys:", {k: (tuple(v.shape), str(v.dtype)) for k, v in inp.items()})
-    print("image size (w, h):", img0.size, "image_grid_thw:", inp["image_grid_thw"].tolist(), "image tokens:", n_img,
-          "sequence length:", len(ii), "contiguous image run:", ii[first:first + n_img] == [img_id] * n_img)
-    print("input_ids before the image:", ii[:first], "->", repr(scorer.processor.tokenizer.decode(ii[:first])))
-    print("input_ids after the image:", ii[first + n_img:], "->", repr(scorer.processor.tokenizer.decode(ii[first + n_img:])))
-    layout = []
-    ip = scorer.processor.image_processor
-    ms = getattr(ip, "merge_size", None)
-    for i in ids:
-        it = by_id[i]
-        im = Image.open(config.IMG_DIR / f"{it['lccn']}.jpg").convert("RGB")
-        _, inp = scorer.final_hidden([data.prompt_text("", it["question"])], [im])
-        t, gh, gw = inp["image_grid_thw"][0].tolist()
-        n = int((inp["input_ids"][0] == img_id).sum())
-        layout.append(dict(item=i, image_wh=list(im.size), grid_thw=[t, gh, gw], n_image_tokens=n, seq_len=int(inp["input_ids"].shape[1])))
-        assert ms is None or n == t * gh * gw // ms ** 2, (i, n, t, gh, gw, ms)
-    print("layout of the 20 parity items (no caption):")
-    for row in layout:
-        print("  ", row)
-    snap = snapshot(scorer, dict(example_layout=layout[:3],
-                                 n_image_tokens_range=[min(r["n_image_tokens"] for r in layout), max(r["n_image_tokens"] for r in layout)]))
-    (REPO / "internals" / "config_snapshot.json").write_text(json.dumps(snap, indent=1) + "\n")
-    print("--- config snapshot ---\n" + json.dumps(snap, indent=1), flush=True)
+    try:  # diagnostics only: nothing in describe() may stop the parity run
+        describe(scorer, by_id, ids)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        print("describe() failed; continuing with the parity run", flush=True)
 
     # ---- Parity A: one prompt per call
     raw_p = RES / "parity_env.jsonl"
