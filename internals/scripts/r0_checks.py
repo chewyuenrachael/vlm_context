@@ -81,7 +81,11 @@ check("items.jsonl has 1,332 lines: 666 present and 666 absent",
 check("item ids are unique; present ids end in _P and absent ids in _A",
       len(by_id) == len(items) and all(it["id"].endswith("_P" if it["kind"] == "present" else "_A") for it in items))
 lccns = sorted({it["lccn"] for it in items})
-check("items come from 350 photos", len(lccns) == 350, f"{len(lccns)}")
+_claims = data.load_claims()
+with_seen = sorted(r["lccn"] for r in _claims if data._seen_segments(r))
+check("items cover every photo that has a Seen segment with a sam3_prompt", lccns == with_seen,
+      f"{len(lccns)} photos with items; {len(_claims)} photos in claims.jsonl; "
+      f"{len(_claims) - len(with_seen)} photos have no such segment and so no item")
 base = {"id", "kind", "lccn", "seg_id", "x", "head", "question", "boxes", "captions", "image_width", "image_height"}
 okf = all(set(it) == base | ({"answer_mentions_head"} if it["kind"] == "present" else {"borrowed_from"}) for it in items)
 check("fields are as the brief lists them (present: + answer_mentions_head; absent: + borrowed_from)", okf)
@@ -148,13 +152,25 @@ check("erase.jsonl row count equals what the items imply, with unique keys", len
 check("textonly.jsonl row count equals what the items imply, with unique keys", len(text) == exp_text and len(set(tk)) == len(tk))
 fields = ["item", "kind", "lccn", "x", "wording", "cond", "variant", "key", "logodds", "logodds_capped",
           "raw_logodds", "z_yes", "z_no", "top_token", "top_is_yesno"]
-okrow = all(all(k in r for k in fields) for r in erase) and all(all(k in r for k in fields) for r in text)
-check("rows carry the fields the brief lists", okrow)
-check("erase variants are orig, erased, control; textonly variant is text; wording is exist",
+LATER = ("wording", "logodds_capped")  # fields that DJ's code only started writing in round 2
+core = [k for k in fields if k not in LATER]
+okrow = all(all(k in r for k in core) for r in erase + text)
+check("every row carries item, kind, lccn, x, cond, variant, key, logodds, raw_logodds, z_yes, z_no, top_token, top_is_yesno", okrow)
+for name, rows_ in (("erase.jsonl", erase), ("textonly.jsonl", text)):
+    old = [r for r in rows_ if any(k not in r for k in LATER)]
+    both = sum(all(k not in r for k in LATER) for r in rows_)
+    say(f"- note: {name}: {len(old)} of {len(rows_)} rows lack `wording` and `logodds_capped` ({both} lack both). "
+        f"They are the rows of {sorted({r['cond'] for r in old})}; every `asserted` row has both fields: "
+        f"{all(all(k in r for k in LATER) for r in rows_ if r['cond'] == 'asserted')}.")
+check("erase variants are orig, erased, control; textonly variant is text; wording, where present, is exist",
       {r["variant"] for r in erase} == {"orig", "erased", "control"} and {r["variant"] for r in text} == {"text"}
-      and {r["wording"] for r in erase + text} == {"exist"})
+      and {r.get("wording", "exist") for r in erase + text} == {"exist"})
+extra_f = Counter(k for r in erase for k in r if k not in fields)
+say(f"- note: other fields in erase rows: {dict(extra_f)}.")
 check("key is item|cond|variant", all(r["key"] == f"{r['item']}|{r['cond']}|{r['variant']}" for r in erase + text))
-check("logodds == logodds_capped on Qwen (no soft cap)", all(r["logodds"] == r["logodds_capped"] for r in erase + text))
+check("logodds == logodds_capped on Qwen (no soft cap), in the rows that have both",
+      all(r["logodds"] == r["logodds_capped"] for r in erase + text if "logodds_capped" in r))
+check("raw_logodds == z_yes - z_no in every row", all(abs(r["raw_logodds"] - (r["z_yes"] - r["z_no"])) < 2e-4 for r in erase + text))
 E = pd.DataFrame(erase)
 T = pd.DataFrame(text)
 say(f"- note: erase rows by variant {E.variant.value_counts().to_dict()}; by cond {E.cond.value_counts().to_dict()}.")
@@ -220,13 +236,19 @@ hard = extra.load_jsonl(extra.HARD_ABSENT)
 src = Counter(h["source"] for h in hard)
 check("hard_absent.jsonl has 167 lines: 148 named and 19 pushed",
       len(hard) == 167 and src == {"named": 148, "pushed": 19}, f"{len(hard)} lines, {dict(src)}")
-check("fields are id, kind, source, lccn, x, head, boxes, captions; kind is absent; boxes empty; no question",
-      all(set(h) == {"id", "kind", "source", "lccn", "x", "head", "boxes", "captions"} and h["kind"] == "absent"
-          and h["boxes"] == [] for h in hard))
+hbase = {"id", "kind", "source", "lccn", "x", "head", "boxes", "captions"}
+hextra = Counter((h["source"], tuple(sorted(set(h) - hbase))) for h in hard)
+check("fields are id, kind, source, lccn, x, head, boxes, captions (pushed items also carry text_shift); "
+      "kind is absent; boxes empty; no question",
+      all(hbase <= set(h) and set(h) - hbase <= {"text_shift"} and "question" not in h and h["kind"] == "absent"
+          and h["boxes"] == [] for h in hard), f"extra fields by source: {dict(hextra)}")
 hk = Counter((h["source"], tuple(sorted(k for k, v in h["captions"].items() if v is not None))) for h in hard)
 check("captions: none and full for all, plus naming for named items",
       set(hk) == {("named", ("full", "naming", "none")), ("pushed", ("full", "none"))}, f"{dict(hk)}")
-check("every hard absent item's photo is in data/images", all(h["lccn"] in sizes for h in hard))
+check("every hard absent item's photo is in data/images", all((config.IMG_DIR / f"{h['lccn']}.jpg").is_file() for h in hard),
+      f"{len({h['lccn'] for h in hard})} photos, {len({h['lccn'] for h in hard} - set(lccns))} of them without any item in items.jsonl")
+check("hard absent ids are unique and none collides with an item id", len({h["id"] for h in hard}) == len(hard)
+      and not ({h["id"] for h in hard} & set(by_id)))
 if (OUT / "hardabsent.jsonl").is_file():
     H = pd.DataFrame(jsonl(OUT / "hardabsent.jsonl"))
     say(f"- note: DJ's hardabsent.jsonl has {len(H)} rows; by cond {H.cond.value_counts().to_dict()}.")
