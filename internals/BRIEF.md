@@ -8,8 +8,9 @@ Written 10 December 2026 and updated 13 December for DJ's round 3. It replaces t
 | ------------------------------------------ | ------------------------------------------------------------ |
 | My scratch directory (`VLMCTX_SCRATCH`)    | `/insomnia001/depts/edu/users/ryc2126/vlm_context`           |
 | Code directory                             | `~/vlm_context` on Mac and Insomnia, branch `rach/internals` |
-| Where Claude is running                    | my laptop, with ssh to Insomnia (login `ryc2126`)            |
-| Can I read DJ's conda env and model cache? | no (`/insomnia001/depts/free` is closed to my account)       |
+| Where Claude is running                    | the Insomnia login node (login `ryc2126`); heavy work goes through Slurm |
+| Slurm account                              | `edu`                                                        |
+| Can I read DJ's conda env and model cache? | no (`/insomnia001/depts/free` is closed to my account), so the env is built in my scratch |
 | Final report due                           | 20 december                                                  |
 
 ## 1. The project
