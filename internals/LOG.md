@@ -183,3 +183,149 @@ The 49 batches of 8 that hold the 120 parity keys, rebuilt from the row order of
 | Free space on the scratch fileset (`df` on `$VLMCTX_SCRATCH`, 15 TB shared) | 28 GB before, 28 GB after (29.8 GB by `shutil.disk_usage`) |
 | My scratch | 17 GB: `envs` 7.4 GB, `hf` 8.3 GB, `inpaint` 389 MB, `conda-pkgs` 202 MB, `data` 108 MB, `outputs` 91 MB |
 | Removed by hand | `$VLMCTX_SCRATCH/tmp/tf_src`, 405 MB of unpacked `transformers` wheels from R0 |
+
+## 13 Dec. R1: harness, unit tests, Parity B, E0
+
+### Jobs (all on one RTX A6000, partition `short`; `internals/slurm/gpu_py.sh` now asks for `gpu:A6000:1`)
+
+| Job | What | State | Time | Node |
+|---|---|---|---|---|
+| 14401986 | `internals/slurm/02_clean_caches.sh` | completed | 03:57 | ins043 |
+| 14402222 | `internals/scripts/r1_layout.py` | completed | 01:34 | ins070 |
+| 14402223 | `internals/tests/test_harness.py`, first version | failed on my extra check 11 as first written (2 of 6 items); tests 1 to 8 passed | 01:33 | ins091 |
+| 14402224 | `internals/scripts/r1_parity_harness.py` | completed | 02:09 | ins091 |
+| 14402280 | `internals/tests/test_harness.py`, check 11 replaced, check 12 added | completed, all pass | 00:47 | ins091 |
+| 14402281 | `internals/scripts/r1_layout.py`, with the reasons for invalid control sets | completed | 01:22 | ins069 |
+| 14402282 | `internals/scripts/r1_e0.py`, first summary | completed, Done-when met | 07:13 | ins091 |
+
+### Harness (`internals/harness.py`)
+
+| Item | Value |
+|---|---|
+| Loading | DJ's `YesNoScorer()`, then `scorer.model.set_attn_implementation({"text_config": "eager", "vision_config": "sdpa"})` |
+| Attention after loading | language model `eager`, vision tower `sdpa` |
+| Brief 8.1 as written, `set_attn_implementation("eager")` | also switches the vision tower to `eager`; available as `load(attn="eager")`; measured in Parity B |
+| Mask in the hook | `torch.bfloat16`, shape `(1, 1, S, S)`, values 0 and `torch.finfo(torch.bfloat16).min` |
+| Weights returned by `self_attn` | `torch.bfloat16`: softmax in float32, then cast (`modeling_qwen3_vl.py` line 233) |
+| Edits | forward pre-hook with keywords on `layers[i].self_attn`; `-inf` writes `finfo.min`; `log(alpha)` is added to a float32 copy of the mask |
+| Patches | forward pre-hook on each decoder layer; donor's layer inputs held on the GPU, 36 tensors of `(positions, 2560)` in bf16 |
+| Written to disk by the harness | nothing |
+
+### Unit tests (`internals/tests/test_harness.py`, job 14402280; six parity items, grids 26 × 32, 32 × 26, 25 × 32, 32 × 24)
+
+| Test | Result | Largest value over the items |
+|---|---|---|
+| 1. Mask in the hook is float, `(1, 1, S, S)`, causal, 0 or `finfo.min` | pass, 6 of 6 | dtype bf16 |
+| 2a. Blocked entries exactly 0 under K-full(evidence), in the returned weights and in the float32 weights | pass, 6 of 6 | 0 |
+| 2b. Each row sums to 1 within 1e-3, float32 weights before the cast | pass, 6 of 6 | 8.3e-7 |
+| 2c. The same row sums on the returned bf16 weights (the brief's wording) | over the 1e-3 limit, with and without an edit | 3.34e-3 with K-full(evidence), 3.34e-3 with no edit; rounding bound 2^-8 = 3.9e-3 |
+| 2 again under `answer`, K-cap with K-full(evidence) | pass, 6 of 6 | blocked 0; rows 8.3e-7 in float32, 3.22e-3 in bf16 |
+| 3a. Edit with an empty target set reproduces clean `ld` within 1e-4 | pass, 6 of 6 | 0 |
+| 3b. Edit with `value = log(1)` reproduces clean `ld` within 1e-4 | pass, 6 of 6 | 0 |
+| 4. Edit on layer 12, head 5 leaves the other 31 heads' weights equal | pass, 6 of 6 | change 0; head 5's weight on the blocked edges, summed over the source rows: 0 after, 0.002 to 0.356 before |
+| 5. Under K-full(all), a grey image or another photo changes `ld` by less than 1e-3 | pass, 6 of 6 | 0 |
+| 6a. Image tokens = rows × cols | pass, 6 of 6 | 768 to 832 tokens |
+| 6b. Synthetic image: `pixel_values` order is `k -> (k // cols, k % cols)` | pass, 4 grid shapes | deviation 0 |
+| 7. Patching a run with its own cache reproduces clean `ld` within 1e-3 | pass, 6 of 6 | 0 |
+| 8. Patching every image position from the blurred run reproduces that run within 0.05 | pass, 6 of 6 | 0 |
+| 9, extra. Reusing the vision tower's output gives the same `ld`, clean and under K-full(evidence) | pass, 6 of 6 | 0 |
+| 10, extra. The clean pass equals `YesNoScorer.score` on the same model | pass, 6 of 6 | equal to 4 decimals |
+| 11, extra. Pixels changed by DJ's blur: no token outside the boxes (4-pixel margin), at least 90% of E's tokens changed | pass, 6 of 6 | 0 tokens outside; share of E changed 1.000 |
+| 12, extra. `value = log(0.25)` gives `alpha * w / (1 - (1 - alpha) * mass)` in layer 0 | pass, 6 of 6 | error 3.3e-7; rows of other sources unchanged |
+| 13, extra. K-full, K-direct and K-cap run on every target set | added after job 14402280; see the final run below | |
+
+- Check 11 as first written (job 14402223): AUROC above 0.75 for the change in the vision tower's output under the blur, as a classifier of membership in E. Values: 0.669, 0.909, 0.973, 0.963, 0.704, 0.991. The two under 0.75 are the items whose boxes cover 58% and 76% of the image.
+- Mean change of the vision tower's output outside E, as a share of the mean change inside E, same six items: 0.75, 0.42, 0.20, 0.35, 0.74, 0.14.
+- The logs of jobs 14402223 and 14402280 also print K-full, K-direct and K-cap scores for the six items. Those lines are removed from the test file and the numbers are not recorded here; the run that measures them is R2.
+
+### Positions and token sets (`internals/scripts/r1_layout.py`, job 14402281)
+
+`positions()` passed every assert on 2,704 prompts: 208 matched items × 7 captions and 208 absent partners × 6 captions.
+
+| Kind | `cond` | n | Sequence length | Caption tokens | Question tokens | `xq_pos` tokens | Items with empty `xc_pos` |
+|---|---|---|---|---|---|---|---|
+| present | `none` | 208 | 702 to 1,056 | 0 | 9 to 15 | 1 to 7 | 208 |
+| present | `visual` | 208 | 719 to 1,063 | 6 to 82, median 19 | 9 to 15 | 1 to 7 | 208 |
+| present | `inferable` | 208 | 724 to 1,064 | 6 to 51, median 16 | 9 to 15 | 1 to 7 | 208 |
+| present | `unrelated` | 208 | 719 to 1,068 | 6 to 89, median 19 | 9 to 15 | 1 to 7 | 208 |
+| present | `nonvisual` | 208 | 744 to 1,136 | 8 to 204, median 47 | 9 to 15 | 1 to 7 | 208 |
+| present | `answer` | 208 | 708 to 1,064 | 6 to 32, median 10 | 9 to 15 | 1 to 7 | 6 |
+| present | `asserted` | 208 | 708 to 1,064 | 6 to 12, median 8 | 9 to 15 | 1 to 7 | 0 |
+| absent | `none` | 208 | 703 to 1,058 | 0 | 9 to 15 | 1 to 7 | 208 |
+| absent | `visual` | 208 | 741 to 1,071 | 12 to 89, median 32 | 9 to 15 | 1 to 7 | 208 |
+| absent | `inferable` | 208 | 725 to 1,066 | 7 to 51, median 18 | 9 to 15 | 1 to 7 | 208 |
+| absent | `unrelated` | 208 | 715 to 1,083 | 6 to 109, median 17 | 9 to 15 | 1 to 7 | 208 |
+| absent | `nonvisual` | 208 | 753 to 1,155 | 12 to 204, median 58 | 9 to 15 | 1 to 7 | 208 |
+| absent | `asserted` | 208 | 710 to 1,068 | 6 to 12, median 8 | 9 to 15 | 1 to 7 | 0 |
+
+- `tail_pos` is 5 tokens in every prompt: `<|im_end|>`, `\n`, `<|im_start|>`, `assistant`, `\n`.
+- With a caption, its last token also holds the newline before `Question` (for example `.\n`) in 2,288 of 2,288 prompts. It starts inside the caption, so it counts as a caption token.
+
+| Token sets, 208 matched items | Value |
+|---|---|
+| Grid shapes (rows × cols) | 14: 26 × 32 (91 items), 25 × 32 (36), 32 × 26 (22), 24 × 32 (14), 23 × 32 (10), 32 × 31 (8), 22 × 32 (7), 32 × 24 (5), 32 × 30 (3), 32 × 25 (3), 21 × 32 (3), 27 × 32 (2), 32 × 32 (2), 32 × 29 (2) |
+| `n_evidence_tokens` | 1 to 784, median 107.5 |
+| E as a share of the image tokens | 0.001 to 0.894, median 0.129 |
+| `box_area` | 0.001 to 0.931, median 0.130 |
+| Items where no cell reaches 50% (largest-share cell used) | 1 |
+| `ctrl1` valid | 136 of 208 |
+| `ctrl2` valid | 162 of 208, 22 of them on a later suffix |
+| `ctrl3` valid | 162 of 208, 25 of them on a later suffix |
+| Size of a valid control set over the size of E | 0.80 to 1.25, median 1.00 |
+| Valid control sets per item | 3 for 136 items, 2 for 26, none for 46 |
+| Invalid `ctrl1`: under 0.8 of E, over 1.25 of E | 57, 15 |
+| Invalid `ctrl2`: under, over | 39, 7 |
+| Invalid `ctrl3`: under, over | 39, 7 |
+| Items with invalid `ctrl1` whose `control_overlap` in DJ's rows is above 0 | 44 of 72 (60 of all 208 have it above 0) |
+| Items whose boxes cover over half the image | 32 |
+| Items whose boxes overlap each other (summed box area over 1.05 times the union) | 27 |
+| The 46 items with no valid control set | 32 with boxes over half the image, 7 with boxes that overlap each other, 7 neither |
+| `ctrl1` boxes against `control_boxes` in DJ's erase rows | equal for 20 of 20 parity items |
+
+Overlays: 12 random matched items, seed 0, in `$VLMCTX_SCRATCH/internals/figs/overlays/` (1.8 MB) and on one sheet, `internals/report/box_overlays.jpg`.
+
+### Parity B (`internals/scripts/r1_parity_harness.py`, job 14402224; `internals/report/parity_harness.csv`, 120 rows)
+
+The 120 parity keys through the harness with no edit. Absolute difference in log-odds; signed difference = first minus second. No limit applied (decision above).
+
+| Comparison | Median | Mean | 90th pct. | Largest | Signed mean | sd | Over 0.15 | Over 0.5 | Answers that differ |
+|---|---|---|---|---|---|---|---|---|---|
+| Harness under `sdpa` against Parity A (code check) | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0 | 0 | 0 |
+| Eager harness (language model eager, vision tower sdpa) against Parity A | 0.1528 | 0.1730 | 0.3489 | 0.5763 | +0.0127 | 0.2120 | 63 | 1 | 1 |
+| Eager everywhere (brief 8.1 as written) against Parity A | 0.1460 | 0.1866 | 0.3926 | 0.6615 | +0.0052 | 0.2358 | 59 | 5 | 0 |
+| Eager everywhere against the eager harness | 0.1814 | 0.2140 | 0.4662 | 0.6948 | −0.0075 | 0.2704 | 71 | 10 | 1 |
+| Eager harness, second run against the first | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0 | 0 | 0 |
+| Eager harness against DJ's published scores (batches of 8) | 0.1614 | 0.2051 | 0.4206 | 0.9836 | +0.0399 | 0.2631 | 62 | 8 | 1 |
+| Parity A against DJ's published scores, from R0 | 0.1293 | 0.1753 | 0.3554 | 0.9902 | +0.0272 | 0.2337 | 52 | 6 | 0 |
+
+| Against the R0 limits, if they were applied to the eager harness | Limit | Value |
+|---|---|---|
+| Rows | 120 | 120 |
+| Median absolute difference | 0.15 | 0.1528 |
+| Largest absolute difference | 0.5 | 0.5763 |
+
+| `cond` | Image | Mean, eager harness | Mean, Parity A | Median abs. diff | Largest abs. diff |
+|---|---|---|---|---|---|
+| `none` | original | +8.872 | +8.849 | 0.1714 | 0.3922 |
+| `none` | blurred | −7.511 | −7.521 | 0.0864 | 0.4669 |
+| `nonvisual` | original | +8.542 | +8.488 | 0.1345 | 0.4218 |
+| `nonvisual` | blurred | −6.147 | −6.177 | 0.1961 | 0.5763 |
+| `answer` | original | +13.461 | +13.523 | 0.1614 | 0.4910 |
+| `answer` | blurred | −1.813 | −1.832 | 0.1965 | 0.4623 |
+
+- The one answer that differs: `2017690018_A1_P|answer|erased`, +0.1581 in Parity A, −0.0358 in the eager harness, +0.0636 in DJ's file.
+- The one row over 0.5: `2017693120_A1_P|nonvisual|erased`, +12.2506 in Parity A, +11.6743 in the eager harness.
+- Top token equal under the eager harness and under `sdpa`: 119 of 120.
+
+### Timing (A6000, batch size 1, bf16; `internals/scripts/r1_e0.py`)
+
+| Measurement | Passes per second |
+|---|---|
+| 100 passes with K-full(evidence), 20 parity items under `none`, inputs built beforehand | 4.95 |
+| The same with the vision tower's output reused | 6.77 |
+| 100 clean passes | 5.07 |
+| E0, 1,644 passes with input building | 4.58 |
+| Parity B, 120 clean passes: `sdpa`, eager harness, eager everywhere | 6.39, 4.94, 2.71 |
+
+- Building one input (open the photo, run the processor): 0.039 s. Mean sequence length of the timed prompts: 849.
+- R2's 21,000 passes at 4.95 per second: 71 minutes.
