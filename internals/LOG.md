@@ -554,6 +554,8 @@ The queued run asked for 3 h and 24 GB and was planned to start at 03:17. At 01:
 
 Intervals are 95% percentile intervals from 10,000 resamples of photos (`lccn`), paired within item. Not run: brief step 14 (the other 458 present items).
 
+Recheck (job 14403712, pandas only, from the raw columns of the committed table, without `analysis.py` or `r2_analyze.py`): the set counts (208, 170, 131, 88 items; 55 photos), and for all matched items and the primary set the eight cell means under `none`, mean `loss_evidence`, D, the flip share, and under `none`, `answer` and `asserted` the means of `support_all`, `veto_all`, `drop_h`, `relay`, C, `interaction` and `ld_blur_ko_evidence - ld_blur_ko_allbut` all equal the tables below to the digits printed. File sha256 begins `3f44f2b7153c4455`.
+
 ### Done-when checks on the table
 
 | Check | Result |
@@ -1167,6 +1169,16 @@ The Validation row is not one of E1, E2, E3 or E3b; it is scored here because th
 | `conda/` | 1 |
 | plain files directly in the folder | none |
 | total | 94,104 |
+
+Inside the three large folders (job 14403714, 02:55, read only):
+
+| Folder | Allocated MiB |
+|---|---|
+| `hf/hub/blobs/` | 62,650 |
+| `hf/hub/models--tianhux2--gemma3-4b-it-plt/` | 1,472 |
+| `hf/hub/models--google--gemma-3-4b-it/`, `hf/xet/`, `hf/hub/.locks/` | 6 in all |
+| `code/vlm-circuit-tracing/` | 7,027 |
+| `.cache/uv/` | 6,139 |
 
 | Quota at 02:40 | Used MiB | Limit MiB | In doubt MiB | Free once in doubt is counted |
 |---|---|---|---|---|
