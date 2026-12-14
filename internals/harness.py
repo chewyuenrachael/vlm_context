@@ -19,6 +19,7 @@ import json
 import math
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -45,15 +46,45 @@ REPORT = REPO / "internals" / "report"
 
 # ---------------------------------------------------------------- disk guard, items, DJ's files
 
+MMLSQUOTA = "/usr/lpp/mmfs/bin/mmlsquota"   # GPFS on Insomnia; the filesystem's device name is 'insomnia'
+
+
+def fileset_quota(path=None):
+    """Quota of the GPFS fileset that holds `path` (/insomnia001/depts/<fileset>/...), in MiB:
+    dict(blocks, limit, in_doubt), or None when it cannot be read. Quota that is 'in doubt' has been
+    handed to other nodes and cannot be written by this one."""
+    parts = Path(path or config.SCRATCH).resolve().parts
+    if len(parts) < 4 or parts[2] != "depts":
+        return None
+    try:
+        out = subprocess.run([MMLSQUOTA, "-j", parts[3], "--block-size", "M", "insomnia"],
+                             capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        f = line.split()
+        if len(f) >= 6 and f[1] == "FILESET" and f[2].isdigit() and f[4].isdigit() and f[5].isdigit() and int(f[4]) > 0:
+            return dict(blocks=int(f[2]), limit=int(f[4]), in_doubt=int(f[5]))
+    return None
+
+
 def free_gb(path=None):
-    return shutil.disk_usage(path or config.SCRATCH).free / 1e9
+    """Free space on scratch in GB: what df reports, less the fileset quota that is in doubt.
+    On 14 December df showed 10.5 GB while every write failed with 'Disk quota exceeded':
+    10.2 GB of it was in doubt."""
+    g = shutil.disk_usage(path or config.SCRATCH).free / 1e9
+    q = fileset_quota(path)
+    if q is not None:
+        g = min(g, (q["limit"] - q["blocks"] - q["in_doubt"]) * 2**20 / 1e9)
+    return g
 
 
 def require_free_space(min_gb=MIN_FREE_GB, path=None):
     """Rach's rule: stop if the scratch filesystem has under 5 GB free."""
     g = free_gb(path)
     if g < min_gb:
-        raise SystemExit(f"STOP: {g:.1f} GB free on {path or config.SCRATCH}, under the {min_gb:g} GB limit. Tell Rach.")
+        raise SystemExit(f"STOP: {g:.1f} GB free on {path or config.SCRATCH} (df less the quota in doubt), "
+                         f"under the {min_gb:g} GB limit. Tell Rach.")
     return g
 
 

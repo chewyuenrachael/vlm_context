@@ -433,3 +433,43 @@ R1 accepted.
 | `big_box` | none valid, and `box_area` above 0.5 |
 | `overlapping_boxes` | none valid, `box_area` at most 0.5, and the boxes' summed area above 1.05 times the area of their union |
 | `other` | none valid, and neither of the above |
+
+## 14 Dec. R2 run: stopped after 12 items by a full scratch fileset
+
+No R2 result is reported from this entry. The predictions were committed and pushed (`494991a`, 00:06 EST) before the first pass.
+
+| Job | What | Result |
+|---|---|---|
+| 14402988 | `r2_run.py --limit 2`, to a temporary table, RTX A6000 (ins094) | completed: 235 passes in 43 s, 5.46 passes per second; table checks passed; K-full(all) on the blurred image against `ld_ko_all`, 14 rows: largest gap 0.0 |
+| 14402989 | the same with `--limit 3`, resuming | completed: 26 rows read back, 1 item run, 128 passes. The temporary table was deleted |
+| 14403005 | `r2_run.py`, 208 items, RTX A6000 (ins094), started 00:14:08 | failed at 00:19:28 with `OSError: [Errno 122] Disk quota exceeded` while writing the table after 16 items. 6.00 passes per second up to then |
+| 14403068, 14403108 | `r2_analyze.py --partial`, tests of the analysis code on the saved rows | completed. Their output is not a result |
+
+State of `$VLMCTX_SCRATCH/internals/results/knockout.parquet`: 156 of 2,704 rows (12 of 208 items with their partners), raw pass columns only.
+
+Scratch is the department's `edu` fileset. `df` is `df $VLMCTX_SCRATCH`; the quota lines are `mmlsquota -j edu --block-size M insomnia`.
+
+| Time (EST) | `df` free | Used of limit | In doubt | Limit less used less in doubt | Note |
+|---|---|---|---|---|---|
+| 13 Dec, after R1 | 29.1 GB | | | | |
+| 14 Dec 00:10 | 11.6 GB | | | | |
+| 14 Dec 00:18 | 11.4 GB | | | | table written, 12 items |
+| 14 Dec 00:19 | | | | | write refused, job 14403005 failed |
+| 14 Dec 00:27 | 10,480 MB | 15,718,153 of 15,728,640 MB | 10,484 MB | 3 MB | three 2 MB test writes from a compute node (ins095) all refused: `Disk quota exceeded` |
+| 14 Dec 00:31 | 10,480 MB | 15,718,153 of 15,728,640 MB | 10,484 MB | 3 MB | |
+
+| What uses the fileset | Size |
+|---|---|
+| this project: `envs` 7.4 GB, `hf` 8.3 GB, `data` 105 MB, `outputs` 91 MB, `internals` 1.9 MB | about 16 GB |
+| Rach's user total on `edu` | 91.85 GB |
+| group `somedu` on `edu` | 13.13 TB |
+| files in the fileset | 47,987,360 of 50,000,000 |
+
+Changes made because of this:
+
+| File | Change |
+|---|---|
+| `internals/harness.py` | `free_gb()` is now `df` free less the fileset quota in doubt (read with `mmlsquota`), so `require_free_space()` stops a job before it writes. It read 0.0 GB from a compute node at 00:34 |
+| `internals/scripts/r2_run.py` | a refused write stops the job with a message and leaves the last good table in place |
+
+Check on K-cap from the 12 saved items (a harness check, not a result): for 17 pairs of captions of one item with the same number of caption tokens, `ld_kc` differs by 0.0000. With the caption blocked, only its length reaches the answer.

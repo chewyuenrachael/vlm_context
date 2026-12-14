@@ -50,8 +50,24 @@ def boot_ratio(df, fn, cols, n_boot=N_BOOT, seed=SEED):
     fn takes {col: sum} (scalars or arrays) and returns the statistic. Returns (value, lo, hi)."""
     d = df[["lccn"] + cols]
     point = fn({c: float(d[c].sum()) for c in cols})
-    lo, hi = np.percentile(fn(_resampled_sums(d, cols, n_boot, seed)), [2.5, 97.5])
+    with np.errstate(divide="ignore", invalid="ignore"):   # a resample can leave a small group empty
+        vals = np.asarray(fn(_resampled_sums(d, cols, n_boot, seed)), dtype=float)
+    lo, hi = np.nanpercentile(np.where(np.isfinite(vals), vals, np.nan), [2.5, 97.5])
     return float(point), float(lo), float(hi)
+
+
+def boot_two_groups(df, col, a, b, how="diff", n_boot=N_BOOT, seed=SEED):
+    """Mean of df[col] in the rows flagged `a` against the rows flagged `b`, with a photo-bootstrap
+    interval: how='diff' gives mean_a - mean_b, how='ratio' gives mean_a / mean_b. Returns (value, lo, hi)."""
+    keep = df[col].notna().to_numpy()
+    a, b = np.asarray(a, bool)[keep], np.asarray(b, bool)[keep]
+    x = df[col].to_numpy(dtype=float)[keep]
+    d = df.loc[keep, ["lccn"]].assign(xa=np.where(a, x, 0.0), na=a.astype(float), xb=np.where(b, x, 0.0), nb=b.astype(float))
+    if how == "diff":
+        fn = lambda s: s["xa"] / s["na"] - s["xb"] / s["nb"]  # noqa: E731
+    else:
+        fn = lambda s: (s["xa"] / s["na"]) / (s["xb"] / s["nb"])  # noqa: E731
+    return boot_ratio(d, fn, ["xa", "na", "xb", "nb"], n_boot, seed)
 
 
 def boot_stat(df, cols, fn, n_boot=N_BOOT, seed=SEED):
