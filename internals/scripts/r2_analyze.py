@@ -345,6 +345,22 @@ def e2(P, S):
        ["Set", "Loss", "Rows", "All item-captions"] + [LABEL[c].replace("\n", " ") for c in CONDS], rows)
 
     rows = []
+    for name in ("primary", "present_all"):
+        dd = P[P.item.isin(S[name])]
+        w = wide(dd, "D")
+        for c in CAPS:
+            g = dd[dd.cond == c][["item", "lccn", "text_pred"]].merge(w[["item", c, "none"]], on="item", validate="one_to_one")
+            g["_x"] = g[c] - g["none"]
+            hi = (g.text_pred > g.text_pred.median()).to_numpy()
+            rows.append([SET_LABEL[name], LABEL[c].replace("\n", " "), f"{g.text_pred.median():+.2f}",
+                         f(mean_of("E2 change in D by text_pred half", name, c, g[hi], "_x", "D: change from none", group="text_pred above the caption's median")),
+                         f(mean_of("E2 change in D by text_pred half", name, c, g[~hi], "_x", "D: change from none", group="text_pred at or below the median")),
+                         f(note("E2 change in D by text_pred half", name, c, "D: change from none, upper half minus lower half",
+                                *A.boot_two_groups(g, "_x", hi, ~hi)))])
+    md("E2: change in D from `none`, items split at the caption's median `text_pred`",
+       ["Set", "Caption", "Median `text_pred`", "Upper half", "Lower half", "Upper minus lower"], rows)
+
+    rows = []
     for name in ("primary", "present_all", "valid_ctrl"):
         dd = P[P.item.isin(S[name])].copy()
         dd["q"] = pd.qcut(dd.text_pred, 5, labels=False) + 1

@@ -514,3 +514,661 @@ Where a job writes, from `internals/scripts/check_writes.py` on a compute node (
 | 2 MB file in `internals/results/` | written and deleted |
 | processor loaded from the cache with the Hub offline | yes |
 | `internals/results/knockout.parquet` read back | 156 rows, 24 items (12 present, 12 absent) |
+
+## 14 Dec. R2: main knockout run (E1, E2, E3, E3b, support and veto)
+
+### Jobs
+
+| Job | What | Node | Elapsed | Result |
+|---|---|---|---|---|
+| 14403449 | `internals/scripts/r2_run.py`, resumed from the 12 saved items (156 rows), writing to `internals/results/` in home | ins091, RTX A6000 | 1 h 0 min 58 s | `R2 RUN OK`: 22,631 passes for 196 items and their partners in 3,634 s (6.23 per second), 1.9 GB of memory; 2,704 rows |
+| 14403698 | `internals/scripts/r2_analyze.py` | ins096, CPU | 1 min 45 s | `R2 ANALYSIS OK`; every table below is from this job |
+| 14403699 | `find $VLMCTX_SCRATCH -newer logs/.scratch_marker` (marker touched at 01:26:49, before the first job that wrote to home) | ins095 | 17 s | 0 of 64,193 entries on scratch changed |
+| 14403450 | `du` of each folder directly under `/insomnia001/depts/edu/users/ryc2126/`, read only | ins096 | 41 s | list at the end of this entry |
+
+The queued run asked for 3 h and 24 GB and was planned to start at 03:17. At 01:30 its request was lowered to 1 h 30 min and 12 GB (`scontrol update`), and it started at once on ins091.
+
+### Outputs
+
+| File | Size | Committed |
+|---|---|---|
+| `internals/results/knockout.parquet` | 506,888 bytes; 2,704 rows, 62 columns | yes, as a backup (under 10 MB, Done-when checks passed) |
+| `internals/report/knockout_summary.csv` | 1,382 rows: every mean, share, ratio and Spearman below with its interval | yes |
+| `internals/report/fig_D_by_caption.png`, `fig_D_vs_textpred.png`, `fig_additivity.png`, `fig_support_veto.png` | | yes |
+| `internals/heads_split.json` | 25 discovery and 25 held-out items | yes |
+
+### Done-when checks and gate
+
+| Check | Result |
+|---|---|
+| one row per item and available caption | passed: 2,704 rows, 1,456 present (208 items x 7 captions) and 1,248 absent (208 partners x 6 captions) |
+| no missing value in a column that applies | passed: 0 missing |
+| K-full(all) on the blurred image equals `ld_ko_all` within 1e-3, on 5 items | passed: 35 rows, largest gap 0.000000 |
+| clean score with the vision-tower output reused equals the score without reuse within 1e-4 | passed on every item and image (asserted in the run) |
+| mean `ld_clean` and `ld_ko_all` under `none`, `answer` and `asserted` against `e0.json` | passed: within 0.002 |
+| the script prints the gate values | passed (table "Gate values" below) |
+| gate: stop only if the interval of D under `none` includes 0 | passed: +7.34 [+5.73, +9.13] on the primary set |
+| primary set has at least 50 photos | yes: 55 photos, so the split is drawn as in the brief |
+| nothing written to scratch | passed: 0 entries changed |
+| free space in home after the run | 51.5 GB |
+
+Intervals are 95% percentile intervals from 10,000 resamples of photos (`lccn`), paired within item. Not run: brief step 14 (the other 458 present items).
+
+### Done-when checks on the table
+
+| Check | Result |
+|---|---|
+| rows | 2704: 1456 present (208 items x 7 captions), 1248 absent (208 partners x 6 captions) |
+| one row per item and available caption | yes |
+| missing values in a column that applies | 0 |
+| `ld_ko_ctrl1`, `ld_ko_ctrl2`, `ld_ko_ctrl3` present | 136, 162, 162 items |
+| D defined | 1134 rows (162 items) |
+| `relay` defined (`loss_evidence > 0.5`) | 1131 of 1456 rows |
+| K-full(all) on the blurred image against `ld_ko_all` | 5 items, 35 rows, largest gap 0.000000 |
+| top token not yes or no, clean | 0 of 2704 |
+| top token not yes or no, K-full(all) | 0 of 2704 |
+
+### Analysis sets: count after each filter
+
+| Filter | Count |
+|---|---|
+| matched present items | 208 items, 78 photos |
+| with `ld_clean > 0` under `none` | 170 items, 75 photos |
+| and at least one valid control set: present, all | 131 items, 68 photos |
+| and `d1` not `yes`: present, primary | 88 items, 55 photos |
+| matched items with at least one valid control set (no other filter) | 162 items, 74 photos |
+| absent partners | 208 items, 78 photos |
+| with `c1` not `present`: absent | 198 items, 77 photos |
+| and `c1` not `ambiguous` | 170 items, 75 photos |
+
+### Flags on the 208 matched present items
+
+| Flag | Counts |
+|---|---|
+| `ctrl_status` | ok 162, big_box 32, other 7, overlapping_boxes 7 |
+| `d1` | unchecked 130, yes 55, no 14, unclear 9 |
+| `d1` within present, all | unchecked 70, yes 43, no 12, unclear 6 |
+| `c1` of the absent partners | unchecked 145, ambiguous 28, absent 25, present 10 |
+
+### E1, under `none`: mean loss in log-odds
+
+| Set | Count | `loss_evidence` | `loss_ctrl` | D | `loss_all` | `loss_allbut` | Share with `loss_allbut > loss_evidence` |
+|---|---|---|---|---|---|---|---|
+| present, primary | 88 items, 55 photos | +7.19 [+5.71, +8.84] | -0.15 [-0.37, +0.05] | +7.34 [+5.73, +9.13] | +12.16 [+10.67, +13.73] | -0.35 [-1.37, +0.69] | 20.5% [12.0, 29.2] |
+| present, all | 131 items, 68 photos | +5.90 [+4.76, +7.14] | -0.16 [-0.31, -0.01] | +6.05 [+4.85, +7.38] | +11.58 [+10.37, +12.88] | -0.09 [-1.03, +0.87] | 26.7% [18.4, 35.5] |
+| items with a valid control set | 162 items, 74 photos | +5.19 [+4.26, +6.20] | -0.11 [-0.26, +0.03] | +5.30 [+4.34, +6.38] | +8.73 [+7.30, +10.24] | -0.75 [-1.65, +0.14] | 26.5% [19.1, 33.9] |
+| all matched items | 208 items, 78 photos | +5.47 [+4.64, +6.34] | n/a | n/a | +9.30 [+7.96, +10.71] | -0.58 [-1.31, +0.16] | 25.0% [18.7, 31.8] |
+
+### E1, under `none`: share of yes answers that turn to no
+
+| Set | Count | K-full(evidence) | K-full(control), mean over valid sets | K-full(ctrl1), items with a valid ctrl1 | K-full(all) | K-full(allbut) |
+|---|---|---|---|---|---|---|
+| present, primary | 88 items, 55 photos | 35.2% [25.3, 45.1] | 0.0% [0.0, 0.0] (88 items) | 0.0% [0.0, 0.0] (78 items) | 58.0% [47.3, 69.0] | 9.1% [3.5, 15.3] |
+| present, all | 131 items, 68 photos | 28.2% [20.7, 35.9] | 0.6% [0.0, 1.7] (131 items) | 0.9% [0.0, 3.0] (110 items) | 49.6% [40.9, 58.5] | 10.7% [5.1, 17.2] |
+| matched items that say yes | 170 items, 75 photos | 27.1% [19.8, 34.1] | 0.6% [0.0, 1.7] (131 items) | 0.9% [0.0, 3.0] (110 items) | 50.6% [44.0, 57.3] | 8.8% [4.5, 13.8] |
+
+### E1, under `none`: D by `box_area` tercile
+
+| Set | Tercile | Count | `box_area` | D | `loss_evidence` | `loss_ctrl` |
+|---|---|---|---|---|---|---|
+| present, primary | small | 30 items, 26 photos | 0.001 to 0.055 | +4.96 [+3.01, +7.41] | +4.98 [+3.03, +7.43] | +0.02 [-0.05, +0.09] |
+| present, primary | medium | 30 items, 25 photos | 0.057 to 0.180 | +8.23 [+5.86, +10.97] | +8.15 [+5.92, +10.72] | -0.08 [-0.38, +0.24] |
+| present, primary | large | 28 items, 22 photos | 0.185 to 0.418 | +8.95 [+5.71, +12.79] | +8.55 [+5.61, +11.96] | -0.41 [-0.98, +0.08] |
+| present, all | small | 44 items, 32 photos | 0.001 to 0.051 | +3.81 [+2.41, +5.52] | +3.85 [+2.45, +5.56] | +0.04 [-0.02, +0.09] |
+| present, all | medium | 43 items, 31 photos | 0.052 to 0.168 | +6.74 [+5.00, +8.60] | +6.52 [+4.82, +8.36] | -0.22 [-0.35, -0.10] |
+| present, all | large | 44 items, 33 photos | 0.168 to 0.418 | +7.62 [+5.12, +10.45] | +7.33 [+5.09, +9.85] | -0.29 [-0.74, +0.13] |
+
+### E1, under `none`: items with another X outside the boxes (`d1` = yes) against the rest
+
+| Set | Group | Count | D | `loss_evidence` | `ld_clean` |
+|---|---|---|---|---|---|
+| present, all | `d1` = yes | 43 items, 33 photos | +3.41 [+1.99, +5.01] | +3.24 [+1.86, +4.79] | +10.90 [+8.57, +13.23] |
+| present, all | the rest | 88 items, 55 photos | +7.34 [+5.73, +9.13] | +7.19 [+5.71, +8.84] | +11.67 [+10.17, +13.22] |
+| present, all | `d1` = no | 12 items, 11 photos | +5.36 [+2.74, +8.64] | +5.17 [+2.57, +8.44] | +10.05 [+6.39, +14.38] |
+| present, all | `d1` = unclear | 6 items, 5 photos | +7.60 [+0.82, +17.97] | +7.42 [+0.85, +17.16] | +8.04 [+2.49, +15.59] |
+| present, all | unchecked | 70 items, 47 photos | +7.66 [+5.75, +9.66] | +7.52 [+5.78, +9.34] | +12.25 [+10.56, +13.98] |
+| present, all | `d1` = yes minus the rest, D |  | -3.94 [-6.33, -1.63] |  |  |
+| items with a valid control set | `d1` = yes | 47 items, 36 photos | +3.24 [+2.00, +4.54] | +3.09 [+1.89, +4.36] | +9.74 [+7.47, +12.00] |
+| items with a valid control set | the rest | 115 items, 62 photos | +6.15 [+4.86, +7.53] | +6.05 [+4.85, +7.34] | +7.61 [+5.71, +9.58] |
+| items with a valid control set | `d1` = no | 12 items, 11 photos | +5.36 [+2.74, +8.64] | +5.17 [+2.57, +8.44] | +10.05 [+6.39, +14.38] |
+| items with a valid control set | `d1` = unclear | 9 items, 8 photos | +5.06 [+0.36, +11.80] | +4.90 [+0.33, +11.35] | +4.42 [-0.51, +10.33] |
+| items with a valid control set | unchecked | 94 items, 56 photos | +6.36 [+4.96, +7.93] | +6.28 [+4.97, +7.72] | +7.60 [+5.43, +9.79] |
+| items with a valid control set | `d1` = yes minus the rest, D |  | -2.91 [-4.73, -1.04] |  |  |
+| all matched items | `d1` = yes | 55 items, 40 photos | n/a | +3.09 [+2.08, +4.22] | +9.75 [+7.93, +11.70] |
+| all matched items | the rest | 153 items, 70 photos | n/a | +6.32 [+5.31, +7.36] | +8.45 [+6.74, +10.19] |
+| all matched items | `d1` = no | 14 items, 12 photos | n/a | +5.06 [+2.76, +7.99] | +10.80 [+7.19, +14.48] |
+| all matched items | `d1` = unclear | 9 items, 8 photos | n/a | +4.90 [+0.33, +11.35] | +4.42 [-0.51, +10.33] |
+| all matched items | unchecked | 130 items, 69 photos | n/a | +6.56 [+5.48, +7.64] | +8.47 [+6.61, +10.32] |
+| all matched items | `d1` = yes minus the rest, loss_evidence |  |  | -3.23 [-4.72, -1.71] |  |
+
+### E1, version 3 row: within the items DJ checked, under `none`
+
+| Group | Count | `loss_evidence` | `ld_clean` | `drop_h` | DJ's drop |
+|---|---|---|---|---|---|
+| `d1` = yes | 55 items, 40 photos | +3.09 [+2.08, +4.22] | +9.75 [+7.93, +11.70] | +3.89 [+2.90, +4.90] | +3.87 [+2.88, +4.87] |
+| `d1` = no | 14 items, 12 photos | +5.06 [+2.76, +7.99] | +10.80 [+7.19, +14.48] | +13.67 [+7.89, +19.42] | +13.85 [+8.11, +19.55] |
+| `d1` = unclear | 9 items, 8 photos | +4.90 [+0.33, +11.35] | +4.42 [-0.51, +10.33] | +3.43 [+0.40, +9.17] | +3.52 [+0.50, +9.21] |
+| yes over no, ratio of means |  | 0.61 [0.32, 1.20] |  |  |  |
+| yes minus no |  | -1.96 [-5.39, +0.58] |  |  |  |
+
+### E2, present, primary: per caption, with the paired change from `none`
+
+| Set | Measure | Caption | Count | Mean | Change from `none` | Ratio of means to `none` |
+|---|---|---|---|---|---|---|
+| present, primary | D | no caption | 88 items, 55 photos | +7.34 [+5.73, +9.13] | n/a |  |
+| present, primary | D | visual | 88 items, 55 photos | +6.52 [+5.00, +8.18] | -0.83 [-1.40, -0.30] | 88.7% [81.5, 95.7] |
+| present, primary | D | inferable | 88 items, 55 photos | +6.34 [+4.90, +7.93] | -1.01 [-1.57, -0.51] | 86.3% [80.0, 92.6] |
+| present, primary | D | unrelated | 88 items, 55 photos | +6.56 [+5.19, +8.06] | -0.78 [-1.31, -0.29] | 89.4% [83.9, 95.7] |
+| present, primary | D | non-visual | 88 items, 55 photos | +6.43 [+5.00, +8.02] | -0.91 [-1.40, -0.45] | 87.6% [81.8, 93.5] |
+| present, primary | D | answer-stating | 88 items, 55 photos | +6.33 [+4.67, +8.13] | -1.01 [-1.74, -0.29] | 86.2% [76.0, 96.0] |
+| present, primary | D | asserted 'There is X.' | 88 items, 55 photos | +6.69 [+5.07, +8.43] | -0.66 [-1.14, -0.17] | 91.1% [84.5, 97.6] |
+| present, primary | DJ's net drop | no caption | 88 items, 55 photos | +18.91 [+16.61, +21.21] | n/a |  |
+| present, primary | DJ's net drop | visual | 88 items, 55 photos | +16.37 [+14.25, +18.49] | -2.54 [-3.46, -1.59] | 86.6% [82.1, 91.3] |
+| present, primary | DJ's net drop | inferable | 88 items, 55 photos | +16.65 [+14.57, +18.76] | -2.26 [-3.18, -1.38] | 88.0% [83.5, 92.4] |
+| present, primary | DJ's net drop | unrelated | 88 items, 55 photos | +15.05 [+13.07, +17.07] | -3.86 [-4.88, -2.87] | 79.6% [74.9, 84.3] |
+| present, primary | DJ's net drop | non-visual | 88 items, 55 photos | +16.48 [+14.47, +18.44] | -2.43 [-3.50, -1.43] | 87.2% [82.3, 92.0] |
+| present, primary | DJ's net drop | answer-stating | 88 items, 55 photos | +17.22 [+15.11, +19.19] | -1.69 [-2.84, -0.58] | 91.0% [85.5, 96.8] |
+| present, primary | DJ's net drop | asserted 'There is X.' | 88 items, 55 photos | +17.48 [+15.35, +19.54] | -1.44 [-2.20, -0.66] | 92.4% [88.7, 96.3] |
+| present, primary | `loss_evidence` | no caption | 88 items, 55 photos | +7.19 [+5.71, +8.84] | n/a |  |
+| present, primary | `loss_evidence` | visual | 88 items, 55 photos | +6.53 [+5.11, +8.10] | -0.67 [-1.22, -0.15] | 90.8% [83.6, 97.8] |
+| present, primary | `loss_evidence` | inferable | 88 items, 55 photos | +6.26 [+4.93, +7.73] | -0.93 [-1.47, -0.46] | 87.1% [80.9, 93.3] |
+| present, primary | `loss_evidence` | unrelated | 88 items, 55 photos | +6.46 [+5.21, +7.82] | -0.73 [-1.25, -0.24] | 89.8% [84.3, 96.3] |
+| present, primary | `loss_evidence` | non-visual | 88 items, 55 photos | +6.29 [+4.94, +7.76] | -0.90 [-1.41, -0.41] | 87.5% [81.2, 93.8] |
+| present, primary | `loss_evidence` | answer-stating | 88 items, 55 photos | +6.17 [+4.59, +7.87] | -1.02 [-1.74, -0.31] | 85.8% [75.3, 95.8] |
+| present, primary | `loss_evidence` | asserted 'There is X.' | 88 items, 55 photos | +6.46 [+4.94, +8.10] | -0.74 [-1.20, -0.26] | 89.8% [83.1, 96.4] |
+| present, primary | `loss_ctrl` | no caption | 88 items, 55 photos | -0.15 [-0.37, +0.05] | n/a |  |
+| present, primary | `loss_ctrl` | visual | 88 items, 55 photos | +0.01 [-0.19, +0.22] | +0.16 [+0.02, +0.30] | -8.1% [-836.5, 710.4] |
+| present, primary | `loss_ctrl` | inferable | 88 items, 55 photos | -0.07 [-0.28, +0.15] | +0.08 [-0.04, +0.20] | 48.7% [-412.0, 443.6] |
+| present, primary | `loss_ctrl` | unrelated | 88 items, 55 photos | -0.10 [-0.34, +0.11] | +0.05 [-0.04, +0.15] | 67.5% [-246.7, 328.8] |
+| present, primary | `loss_ctrl` | non-visual | 88 items, 55 photos | -0.14 [-0.38, +0.12] | +0.01 [-0.16, +0.17] | 94.9% [-322.5, 563.7] |
+| present, primary | `loss_ctrl` | answer-stating | 88 items, 55 photos | -0.16 [-0.33, -0.01] | -0.01 [-0.15, +0.12] | 106.9% [-347.0, 618.3] |
+| present, primary | `loss_ctrl` | asserted 'There is X.' | 88 items, 55 photos | -0.23 [-0.45, -0.05] | -0.08 [-0.20, +0.04] | 152.1% [-530.0, 897.6] |
+
+### E2, present, all: per caption, with the paired change from `none`
+
+| Set | Measure | Caption | Count | Mean | Change from `none` | Ratio of means to `none` |
+|---|---|---|---|---|---|---|
+| present, all | D | no caption | 131 items, 68 photos | +6.05 [+4.85, +7.38] | n/a |  |
+| present, all | D | visual | 131 items, 68 photos | +5.48 [+4.35, +6.71] | -0.57 [-0.95, -0.22] | 90.5% [84.7, 96.2] |
+| present, all | D | inferable | 131 items, 68 photos | +5.19 [+4.14, +6.34] | -0.86 [-1.27, -0.48] | 85.8% [80.2, 91.5] |
+| present, all | D | unrelated | 131 items, 68 photos | +5.47 [+4.44, +6.61] | -0.58 [-0.97, -0.21] | 90.4% [85.4, 96.1] |
+| present, all | D | non-visual | 131 items, 68 photos | +5.40 [+4.32, +6.58] | -0.66 [-1.02, -0.31] | 89.2% [83.9, 94.6] |
+| present, all | D | answer-stating | 131 items, 68 photos | +5.29 [+4.08, +6.58] | -0.76 [-1.32, -0.21] | 87.4% [78.0, 96.4] |
+| present, all | D | asserted 'There is X.' | 131 items, 68 photos | +5.47 [+4.29, +6.76] | -0.58 [-0.94, -0.22] | 90.4% [84.6, 96.2] |
+| present, all | DJ's net drop | no caption | 131 items, 68 photos | +13.88 [+11.70, +16.09] | n/a |  |
+| present, all | DJ's net drop | visual | 131 items, 68 photos | +12.16 [+10.21, +14.09] | -1.73 [-2.44, -1.03] | 87.6% [83.2, 92.2] |
+| present, all | DJ's net drop | inferable | 131 items, 68 photos | +12.24 [+10.35, +14.16] | -1.64 [-2.37, -0.96] | 88.2% [83.9, 92.6] |
+| present, all | DJ's net drop | unrelated | 131 items, 68 photos | +11.23 [+9.45, +13.03] | -2.66 [-3.48, -1.88] | 80.9% [76.5, 85.4] |
+| present, all | DJ's net drop | non-visual | 131 items, 68 photos | +12.31 [+10.49, +14.15] | -1.57 [-2.37, -0.84] | 88.7% [84.0, 93.4] |
+| present, all | DJ's net drop | answer-stating | 131 items, 68 photos | +13.13 [+11.09, +15.12] | -0.75 [-1.71, +0.16] | 94.6% [88.3, 101.2] |
+| present, all | DJ's net drop | asserted 'There is X.' | 131 items, 68 photos | +12.88 [+10.90, +14.90] | -1.00 [-1.57, -0.47] | 92.8% [89.3, 96.5] |
+| present, all | `loss_evidence` | no caption | 131 items, 68 photos | +5.90 [+4.76, +7.14] | n/a |  |
+| present, all | `loss_evidence` | visual | 131 items, 68 photos | +5.47 [+4.39, +6.64] | -0.43 [-0.80, -0.07] | 92.8% [86.7, 98.7] |
+| present, all | `loss_evidence` | inferable | 131 items, 68 photos | +5.13 [+4.12, +6.22] | -0.77 [-1.17, -0.39] | 87.0% [81.5, 93.1] |
+| present, all | `loss_evidence` | unrelated | 131 items, 68 photos | +5.37 [+4.39, +6.43] | -0.53 [-0.92, -0.16] | 91.1% [85.8, 97.0] |
+| present, all | `loss_evidence` | non-visual | 131 items, 68 photos | +5.28 [+4.25, +6.40] | -0.62 [-0.99, -0.27] | 89.5% [84.1, 95.2] |
+| present, all | `loss_evidence` | answer-stating | 131 items, 68 photos | +5.13 [+3.98, +6.36] | -0.76 [-1.33, -0.21] | 87.1% [77.4, 96.4] |
+| present, all | `loss_evidence` | asserted 'There is X.' | 131 items, 68 photos | +5.29 [+4.18, +6.50] | -0.61 [-0.96, -0.26] | 89.7% [83.9, 95.5] |
+| present, all | `loss_ctrl` | no caption | 131 items, 68 photos | -0.16 [-0.31, -0.01] | n/a |  |
+| present, all | `loss_ctrl` | visual | 131 items, 68 photos | -0.01 [-0.16, +0.14] | +0.15 [+0.04, +0.26] | 5.2% [-347.5, 85.5] |
+| present, all | `loss_ctrl` | inferable | 131 items, 68 photos | -0.06 [-0.21, +0.09] | +0.09 [-0.01, +0.21] | 39.4% [-191.6, 135.0] |
+| present, all | `loss_ctrl` | unrelated | 131 items, 68 photos | -0.10 [-0.27, +0.05] | +0.05 [-0.03, +0.14] | 65.0% [-83.0, 143.0] |
+| present, all | `loss_ctrl` | non-visual | 131 items, 68 photos | -0.12 [-0.29, +0.06] | +0.04 [-0.10, +0.17] | 76.0% [-106.6, 255.0] |
+| present, all | `loss_ctrl` | answer-stating | 131 items, 68 photos | -0.16 [-0.28, -0.04] | +0.00 [-0.10, +0.11] | 99.9% [27.3, 335.4] |
+| present, all | `loss_ctrl` | asserted 'There is X.' | 131 items, 68 photos | -0.18 [-0.33, -0.06] | -0.03 [-0.12, +0.07] | 117.7% [45.6, 377.5] |
+
+### E2, items with a valid control set: per caption, with the paired change from `none`
+
+| Set | Measure | Caption | Count | Mean | Change from `none` | Ratio of means to `none` |
+|---|---|---|---|---|---|---|
+| items with a valid control set | D | no caption | 162 items, 74 photos | +5.30 [+4.34, +6.38] | n/a |  |
+| items with a valid control set | D | visual | 162 items, 74 photos | +4.73 [+3.79, +5.76] | -0.57 [-0.89, -0.26] | 89.2% [83.1, 94.9] |
+| items with a valid control set | D | inferable | 162 items, 74 photos | +4.57 [+3.69, +5.54] | -0.73 [-1.06, -0.44] | 86.2% [80.9, 91.3] |
+| items with a valid control set | D | unrelated | 162 items, 74 photos | +4.72 [+3.87, +5.64] | -0.59 [-0.95, -0.25] | 88.9% [83.3, 94.9] |
+| items with a valid control set | D | non-visual | 162 items, 74 photos | +4.68 [+3.80, +5.62] | -0.63 [-0.94, -0.33] | 88.2% [83.0, 93.4] |
+| items with a valid control set | D | answer-stating | 162 items, 74 photos | +4.63 [+3.64, +5.72] | -0.68 [-1.23, -0.15] | 87.2% [77.2, 97.1] |
+| items with a valid control set | D | asserted 'There is X.' | 162 items, 74 photos | +4.85 [+3.90, +5.88] | -0.46 [-0.78, -0.14] | 91.4% [85.5, 97.2] |
+| items with a valid control set | DJ's net drop | no caption | 162 items, 74 photos | +11.80 [+9.85, +13.81] | n/a |  |
+| items with a valid control set | DJ's net drop | visual | 162 items, 74 photos | +10.35 [+8.61, +12.16] | -1.44 [-2.05, -0.83] | 87.8% [83.4, 92.6] |
+| items with a valid control set | DJ's net drop | inferable | 162 items, 74 photos | +10.47 [+8.81, +12.20] | -1.33 [-1.96, -0.75] | 88.8% [84.5, 93.1] |
+| items with a valid control set | DJ's net drop | unrelated | 162 items, 74 photos | +9.58 [+8.02, +11.20] | -2.22 [-2.96, -1.53] | 81.2% [76.8, 85.9] |
+| items with a valid control set | DJ's net drop | non-visual | 162 items, 74 photos | +10.52 [+8.91, +12.19] | -1.28 [-1.96, -0.65] | 89.2% [84.6, 94.0] |
+| items with a valid control set | DJ's net drop | answer-stating | 162 items, 74 photos | +11.33 [+9.53, +13.18] | -0.47 [-1.30, +0.31] | 96.0% [89.5, 102.9] |
+| items with a valid control set | DJ's net drop | asserted 'There is X.' | 162 items, 74 photos | +11.06 [+9.31, +12.82] | -0.74 [-1.26, -0.26] | 93.7% [90.0, 97.7] |
+| items with a valid control set | `loss_evidence` | no caption | 162 items, 74 photos | +5.19 [+4.26, +6.20] | n/a |  |
+| items with a valid control set | `loss_evidence` | visual | 162 items, 74 photos | +4.73 [+3.80, +5.71] | -0.47 [-0.79, -0.15] | 91.0% [84.6, 97.2] |
+| items with a valid control set | `loss_evidence` | inferable | 162 items, 74 photos | +4.52 [+3.67, +5.45] | -0.67 [-0.99, -0.38] | 87.1% [81.6, 92.6] |
+| items with a valid control set | `loss_evidence` | unrelated | 162 items, 74 photos | +4.65 [+3.83, +5.51] | -0.55 [-0.90, -0.21] | 89.5% [83.7, 95.7] |
+| items with a valid control set | `loss_evidence` | non-visual | 162 items, 74 photos | +4.61 [+3.76, +5.49] | -0.58 [-0.88, -0.28] | 88.8% [83.5, 94.2] |
+| items with a valid control set | `loss_evidence` | answer-stating | 162 items, 74 photos | +4.53 [+3.59, +5.56] | -0.67 [-1.20, -0.14] | 87.2% [77.2, 97.2] |
+| items with a valid control set | `loss_evidence` | asserted 'There is X.' | 162 items, 74 photos | +4.71 [+3.80, +5.69] | -0.49 [-0.80, -0.18] | 90.7% [84.9, 96.6] |
+| items with a valid control set | `loss_ctrl` | no caption | 162 items, 74 photos | -0.11 [-0.26, +0.03] | n/a |  |
+| items with a valid control set | `loss_ctrl` | visual | 162 items, 74 photos | -0.01 [-0.14, +0.12] | +0.10 [+0.00, +0.21] | 5.5% [-472.5, 367.2] |
+| items with a valid control set | `loss_ctrl` | inferable | 162 items, 74 photos | -0.05 [-0.18, +0.09] | +0.06 [-0.03, +0.16] | 44.5% [-266.7, 296.0] |
+| items with a valid control set | `loss_ctrl` | unrelated | 162 items, 74 photos | -0.07 [-0.21, +0.06] | +0.04 [-0.03, +0.11] | 63.6% [-151.0, 231.2] |
+| items with a valid control set | `loss_ctrl` | non-visual | 162 items, 74 photos | -0.06 [-0.21, +0.09] | +0.05 [-0.06, +0.16] | 57.5% [-282.4, 349.5] |
+| items with a valid control set | `loss_ctrl` | answer-stating | 162 items, 74 photos | -0.10 [-0.22, +0.02] | +0.01 [-0.08, +0.10] | 89.7% [-115.3, 333.6] |
+| items with a valid control set | `loss_ctrl` | asserted 'There is X.' | 162 items, 74 photos | -0.14 [-0.28, -0.00] | -0.03 [-0.11, +0.05] | 124.5% [-138.1, 476.3] |
+
+### E2, all 208 matched items: raw losses per caption, with the paired change from `none`
+
+| Set | Measure | Caption | Count | Mean | Change from `none` | Ratio of means to `none` |
+|---|---|---|---|---|---|---|
+| all matched items | `loss_evidence` | no caption | 208 items, 78 photos | +5.47 [+4.64, +6.34] | n/a |  |
+| all matched items | `loss_evidence` | visual | 208 items, 78 photos | +5.01 [+4.17, +5.88] | -0.46 [-0.78, -0.15] | 91.6% [85.8, 97.2] |
+| all matched items | `loss_evidence` | inferable | 208 items, 78 photos | +4.67 [+3.89, +5.47] | -0.80 [-1.08, -0.53] | 85.4% [80.5, 90.0] |
+| all matched items | `loss_evidence` | unrelated | 208 items, 78 photos | +5.26 [+4.43, +6.13] | -0.21 [-0.62, +0.24] | 96.2% [89.2, 104.5] |
+| all matched items | `loss_evidence` | non-visual | 208 items, 78 photos | +5.01 [+4.16, +5.87] | -0.46 [-0.77, -0.15] | 91.6% [85.8, 97.3] |
+| all matched items | `loss_evidence` | answer-stating | 208 items, 78 photos | +4.05 [+3.24, +4.87] | -1.42 [-1.96, -0.91] | 74.0% [65.1, 82.9] |
+| all matched items | `loss_evidence` | asserted 'There is X.' | 208 items, 78 photos | +4.54 [+3.77, +5.33] | -0.93 [-1.26, -0.62] | 83.0% [77.6, 88.3] |
+| all matched items | DJ's drop | no caption | 208 items, 78 photos | +13.85 [+12.05, +15.69] | n/a |  |
+| all matched items | DJ's drop | visual | 208 items, 78 photos | +11.68 [+10.06, +13.39] | -2.17 [-2.73, -1.61] | 84.4% [80.6, 88.0] |
+| all matched items | DJ's drop | inferable | 208 items, 78 photos | +11.92 [+10.40, +13.49] | -1.93 [-2.49, -1.40] | 86.0% [82.9, 89.2] |
+| all matched items | DJ's drop | unrelated | 208 items, 78 photos | +11.22 [+9.78, +12.69] | -2.62 [-3.30, -1.97] | 81.1% [77.5, 84.7] |
+| all matched items | DJ's drop | non-visual | 208 items, 78 photos | +11.86 [+10.38, +13.43] | -1.99 [-2.59, -1.42] | 85.6% [82.3, 89.0] |
+| all matched items | DJ's drop | answer-stating | 208 items, 78 photos | +12.57 [+11.01, +14.16] | -1.28 [-2.03, -0.54] | 90.8% [86.0, 95.8] |
+| all matched items | DJ's drop | asserted 'There is X.' | 208 items, 78 photos | +12.54 [+10.95, +14.16] | -1.31 [-1.77, -0.87] | 90.5% [87.9, 93.3] |
+| all matched items | `loss_all` | no caption | 208 items, 78 photos | +9.30 [+7.96, +10.71] | n/a |  |
+| all matched items | `loss_all` | visual | 208 items, 78 photos | +11.79 [+10.18, +13.58] | +2.49 [+1.54, +3.44] | 126.7% [116.4, 137.9] |
+| all matched items | `loss_all` | inferable | 208 items, 78 photos | +11.13 [+9.78, +12.52] | +1.83 [+0.70, +2.91] | 119.7% [107.2, 134.4] |
+| all matched items | `loss_all` | unrelated | 208 items, 78 photos | +14.29 [+12.86, +15.82] | +4.99 [+4.10, +5.88] | 153.6% [141.3, 168.9] |
+| all matched items | `loss_all` | non-visual | 208 items, 78 photos | +10.95 [+9.58, +12.39] | +1.65 [+0.81, +2.46] | 117.7% [108.3, 128.3] |
+| all matched items | `loss_all` | answer-stating | 208 items, 78 photos | +1.89 [+0.74, +3.11] | -7.41 [-8.21, -6.62] | 20.3% [9.0, 29.9] |
+| all matched items | `loss_all` | asserted 'There is X.' | 208 items, 78 photos | +2.69 [+1.54, +3.88] | -6.61 [-7.17, -6.06] | 28.9% [19.1, 36.8] |
+| all matched items | `drop_h` | no caption | 208 items, 78 photos | +13.87 [+12.07, +15.72] | n/a |  |
+| all matched items | `drop_h` | visual | 208 items, 78 photos | +11.71 [+10.08, +13.44] | -2.16 [-2.72, -1.60] | 84.4% [80.7, 88.1] |
+| all matched items | `drop_h` | inferable | 208 items, 78 photos | +11.97 [+10.44, +13.56] | -1.90 [-2.45, -1.37] | 86.3% [83.2, 89.4] |
+| all matched items | `drop_h` | unrelated | 208 items, 78 photos | +11.25 [+9.78, +12.73] | -2.62 [-3.28, -2.00] | 81.1% [77.7, 84.6] |
+| all matched items | `drop_h` | non-visual | 208 items, 78 photos | +11.92 [+10.41, +13.50] | -1.96 [-2.56, -1.39] | 85.9% [82.4, 89.4] |
+| all matched items | `drop_h` | answer-stating | 208 items, 78 photos | +12.64 [+11.07, +14.23] | -1.23 [-1.99, -0.50] | 91.1% [86.2, 96.2] |
+| all matched items | `drop_h` | asserted 'There is X.' | 208 items, 78 photos | +12.58 [+10.97, +14.21] | -1.30 [-1.75, -0.86] | 90.7% [88.0, 93.4] |
+
+### E2, version 4 row: blocking the box against blocking the whole image
+
+| Set | Caption | Count | `loss_evidence` | `loss_all` | `loss_evidence - loss_all` | Share with `loss_evidence > loss_all` |
+|---|---|---|---|---|---|---|
+| all matched items | no caption | 208 items, 78 photos | +5.47 [+4.64, +6.34] | +9.30 [+7.96, +10.71] | -3.83 [-5.09, -2.62] | 32.2% [25.6, 38.9] |
+| all matched items | visual | 208 items, 78 photos | +5.01 [+4.17, +5.88] | +11.79 [+10.18, +13.58] | -6.78 [-8.41, -5.31] | 22.1% [16.4, 28.0] |
+| all matched items | inferable | 208 items, 78 photos | +4.67 [+3.89, +5.47] | +11.13 [+9.78, +12.52] | -6.47 [-7.64, -5.35] | 20.2% [14.6, 26.1] |
+| all matched items | unrelated | 208 items, 78 photos | +5.26 [+4.43, +6.13] | +14.29 [+12.86, +15.82] | -9.03 [-10.39, -7.80] | 15.4% [11.4, 19.4] |
+| all matched items | non-visual | 208 items, 78 photos | +5.01 [+4.16, +5.87] | +10.95 [+9.58, +12.39] | -5.94 [-7.17, -4.76] | 26.4% [20.6, 32.2] |
+| all matched items | answer-stating | 208 items, 78 photos | +4.05 [+3.24, +4.87] | +1.89 [+0.74, +3.11] | +2.16 [+0.84, +3.43] | 59.1% [52.4, 65.7] |
+| all matched items | asserted 'There is X.' | 208 items, 78 photos | +4.54 [+3.77, +5.33] | +2.69 [+1.54, +3.88] | +1.85 [+0.63, +3.05] | 53.4% [46.3, 60.1] |
+| present, primary | no caption | 88 items, 55 photos | +7.19 [+5.71, +8.84] | +12.16 [+10.67, +13.73] | -4.97 [-6.85, -3.21] | 28.4% [18.6, 38.5] |
+| present, primary | visual | 88 items, 55 photos | +6.53 [+5.11, +8.10] | +14.76 [+12.66, +17.15] | -8.23 [-10.63, -6.06] | 17.0% [9.4, 25.8] |
+| present, primary | inferable | 88 items, 55 photos | +6.26 [+4.93, +7.73] | +13.57 [+11.66, +15.67] | -7.30 [-9.09, -5.62] | 15.9% [7.5, 25.0] |
+| present, primary | unrelated | 88 items, 55 photos | +6.46 [+5.21, +7.82] | +16.35 [+14.42, +18.37] | -9.89 [-11.84, -8.00] | 11.4% [4.8, 18.8] |
+| present, primary | non-visual | 88 items, 55 photos | +6.29 [+4.94, +7.76] | +13.61 [+11.93, +15.43] | -7.32 [-9.16, -5.54] | 21.6% [13.6, 29.9] |
+| present, primary | answer-stating | 88 items, 55 photos | +6.17 [+4.59, +7.87] | +4.63 [+3.02, +6.37] | +1.54 [-0.87, +3.88] | 60.2% [48.9, 71.1] |
+| present, primary | asserted 'There is X.' | 88 items, 55 photos | +6.46 [+4.94, +8.10] | +4.79 [+3.52, +6.13] | +1.67 [-0.31, +3.60] | 58.0% [47.3, 68.5] |
+| present, all | no caption | 131 items, 68 photos | +5.90 [+4.76, +7.14] | +11.58 [+10.37, +12.88] | -5.68 [-7.09, -4.36] | 23.7% [16.4, 31.5] |
+| present, all | visual | 131 items, 68 photos | +5.47 [+4.39, +6.64] | +14.00 [+12.19, +16.02] | -8.53 [-10.54, -6.68] | 14.5% [8.8, 20.9] |
+| present, all | inferable | 131 items, 68 photos | +5.13 [+4.12, +6.22] | +13.10 [+11.56, +14.74] | -7.97 [-9.34, -6.60] | 11.5% [5.6, 18.3] |
+| present, all | unrelated | 131 items, 68 photos | +5.37 [+4.39, +6.43] | +15.77 [+14.12, +17.55] | -10.40 [-12.07, -8.83] | 10.7% [5.8, 16.0] |
+| present, all | non-visual | 131 items, 68 photos | +5.28 [+4.25, +6.40] | +12.95 [+11.48, +14.48] | -7.67 [-9.18, -6.22] | 17.6% [11.7, 24.0] |
+| present, all | answer-stating | 131 items, 68 photos | +5.13 [+3.98, +6.36] | +3.29 [+1.90, +4.77] | +1.84 [+0.10, +3.55] | 61.8% [52.7, 70.5] |
+| present, all | asserted 'There is X.' | 131 items, 68 photos | +5.29 [+4.18, +6.50] | +4.25 [+3.11, +5.43] | +1.04 [-0.46, +2.55] | 52.7% [44.1, 60.9] |
+| items with a valid control set | no caption | 162 items, 74 photos | +5.19 [+4.26, +6.20] | +8.73 [+7.30, +10.24] | -3.54 [-4.97, -2.14] | 34.0% [26.4, 41.9] |
+| items with a valid control set | visual | 162 items, 74 photos | +4.73 [+3.80, +5.71] | +11.62 [+9.85, +13.61] | -6.89 [-8.76, -5.23] | 22.2% [16.0, 29.0] |
+| items with a valid control set | inferable | 162 items, 74 photos | +4.52 [+3.67, +5.45] | +11.09 [+9.64, +12.60] | -6.57 [-7.78, -5.37] | 17.3% [11.0, 24.5] |
+| items with a valid control set | unrelated | 162 items, 74 photos | +4.65 [+3.83, +5.51] | +13.52 [+11.96, +15.15] | -8.87 [-10.38, -7.47] | 14.2% [9.7, 18.8] |
+| items with a valid control set | non-visual | 162 items, 74 photos | +4.61 [+3.76, +5.49] | +10.76 [+9.27, +12.32] | -6.15 [-7.58, -4.78] | 23.5% [17.0, 30.3] |
+| items with a valid control set | answer-stating | 162 items, 74 photos | +4.53 [+3.59, +5.56] | +1.24 [-0.15, +2.70] | +3.29 [+1.66, +4.90] | 66.0% [58.1, 73.7] |
+| items with a valid control set | asserted 'There is X.' | 162 items, 74 photos | +4.71 [+3.80, +5.69] | +1.97 [+0.73, +3.25] | +2.74 [+1.33, +4.14] | 59.9% [52.2, 67.6] |
+
+### E2: Spearman between `text_pred` and the loss, over all item-captions and within each caption
+
+| Set | Loss | Rows | All item-captions | no caption | visual | inferable | unrelated | non-visual | answer-stating | asserted 'There is X.' |
+|---|---|---|---|---|---|---|---|---|---|---|
+| present, primary | D | 616 item-captions | -0.083 [-0.162, -0.006] | +0.07 | -0.18 | -0.38 | -0.10 | -0.25 | +0.20 | +0.29 |
+| present, all | D | 917 item-captions | -0.090 [-0.155, -0.031] | -0.03 | -0.14 | -0.31 | -0.11 | -0.26 | +0.14 | +0.23 |
+| items with a valid control set | D | 1134 item-captions | -0.060 [-0.119, -0.002] | +0.05 | -0.18 | -0.25 | -0.07 | -0.21 | +0.19 | +0.25 |
+| all matched items | loss_evidence | 1456 item-captions | -0.121 [-0.172, -0.070] | +0.03 | -0.19 | -0.23 | -0.12 | -0.24 | +0.16 | +0.22 |
+
+### E2: change in D from `none`, items split at the caption's median `text_pred`
+
+| Set | Caption | Median `text_pred` | Upper half | Lower half | Upper minus lower |
+|---|---|---|---|---|---|
+| present, primary | visual | -6.93 | -1.20 [-2.04, -0.34] | -0.45 [-1.15, +0.22] | -0.75 [-1.89, +0.39] |
+| present, primary | inferable | -5.45 | -1.27 [-1.78, -0.75] | -0.75 [-1.70, +0.07] | -0.52 [-1.48, +0.54] |
+| present, primary | unrelated | -11.50 | -1.12 [-1.98, -0.29] | -0.45 [-1.12, +0.20] | -0.67 [-1.84, +0.46] |
+| present, primary | non-visual | -4.56 | -1.38 [-2.28, -0.61] | -0.44 [-1.05, +0.13] | -0.94 [-2.09, +0.11] |
+| present, primary | answer-stating | +12.64 | -1.32 [-2.46, -0.13] | -0.71 [-1.66, +0.20] | -0.61 [-2.11, +0.93] |
+| present, primary | asserted 'There is X.' | +11.27 | -0.88 [-1.63, -0.10] | -0.43 [-1.05, +0.14] | -0.45 [-1.46, +0.59] |
+| present, all | visual | -6.55 | -0.82 [-1.39, -0.26] | -0.34 [-0.84, +0.16] | -0.48 [-1.28, +0.30] |
+| present, all | inferable | -4.13 | -1.11 [-1.56, -0.69] | -0.61 [-1.31, +0.02] | -0.50 [-1.32, +0.33] |
+| present, all | unrelated | -11.37 | -0.89 [-1.54, -0.29] | -0.27 [-0.74, +0.16] | -0.62 [-1.42, +0.18] |
+| present, all | non-visual | -3.90 | -1.20 [-1.81, -0.61] | -0.12 [-0.59, +0.32] | -1.08 [-1.90, -0.29] |
+| present, all | answer-stating | +13.05 | -1.21 [-2.07, -0.29] | -0.32 [-1.05, +0.39] | -0.89 [-2.06, +0.39] |
+| present, all | asserted 'There is X.' | +11.97 | -0.75 [-1.35, -0.13] | -0.42 [-0.85, -0.00] | -0.33 [-1.12, +0.49] |
+
+### E2: quintile means of D by `text_pred`, over item-captions
+
+| Set | Quintile | Rows | `text_pred` | Mean `text_pred` | D | `loss_evidence` | Share of rows under `answer` or `asserted` |
+|---|---|---|---|---|---|---|---|
+| present, primary | 1 | 124 | -19.33 to -9.53 | -13.58 | +7.96 [+6.33, +9.61] | +7.82 [+6.27, +9.40] | 0% |
+| present, primary | 2 | 123 | -9.50 to -3.34 | -6.43 | +5.72 [+4.10, +7.67] | +5.72 [+4.22, +7.50] | 0% |
+| present, primary | 3 | 123 | -3.33 to +0.54 | -1.21 | +6.65 [+4.94, +8.56] | +6.63 [+5.01, +8.40] | 5% |
+| present, primary | 4 | 123 | +0.57 to +9.47 | +4.76 | +5.12 [+3.52, +7.04] | +4.95 [+3.47, +6.70] | 47% |
+| present, primary | 5 | 123 | +9.49 to +22.52 | +14.23 | +7.56 [+5.51, +9.72] | +7.28 [+5.31, +9.38] | 91% |
+| present, all | 1 | 184 | -19.33 to -9.27 | -13.29 | +6.58 [+5.25, +7.95] | +6.49 [+5.21, +7.81] | 0% |
+| present, all | 2 | 183 | -9.25 to -2.76 | -5.88 | +4.94 [+3.72, +6.32] | +4.89 [+3.75, +6.18] | 0% |
+| present, all | 3 | 183 | -2.75 to +1.25 | -0.61 | +5.87 [+4.42, +7.52] | +5.83 [+4.44, +7.39] | 4% |
+| present, all | 4 | 183 | +1.29 to +10.13 | +5.55 | +4.19 [+3.00, +5.58] | +4.01 [+2.89, +5.28] | 49% |
+| present, all | 5 | 184 | +10.38 to +24.01 | +14.59 | +5.81 [+4.38, +7.40] | +5.60 [+4.23, +7.13] | 90% |
+| items with a valid control set | 1 | 227 | -19.33 to -9.63 | -13.51 | +5.70 [+4.61, +6.84] | +5.65 [+4.61, +6.77] | 0% |
+| items with a valid control set | 2 | 227 | -9.62 to -3.32 | -6.34 | +4.01 [+3.00, +5.15] | +4.00 [+3.04, +5.05] | 0% |
+| items with a valid control set | 3 | 226 | -3.31 to +1.01 | -1.09 | +5.04 [+3.82, +6.38] | +5.01 [+3.81, +6.27] | 3% |
+| items with a valid control set | 4 | 227 | +1.02 to +9.98 | +5.08 | +3.99 [+2.90, +5.15] | +3.90 [+2.90, +4.93] | 48% |
+| items with a valid control set | 5 | 227 | +10.00 to +24.01 | +14.24 | +5.17 [+3.95, +6.57] | +4.97 [+3.80, +6.32] | 91% |
+
+### E3: relay share per caption (`relay` only where `loss_evidence > 0.5`)
+
+| Set | Caption | Items with `loss_evidence > 0.5` | Mean `relay` | Median | 1 - sum of K-direct loss / sum of K-full loss, same items | K-direct(evidence) loss, all items | `loss_evidence`, all items | K-direct(all) loss | `loss_all` |
+|---|---|---|---|---|---|---|---|---|---|
+| present, primary | no caption | 79 of 88 | 4.4% [0.6, 8.1] | 1.3% | 1.0% [0.1, 1.9] | +7.11 [+5.61, +8.78] | +7.19 [+5.71, +8.84] | +14.64 [+13.07, +16.34] | +12.16 [+10.67, +13.73] |
+| present, primary | visual | 77 of 88 | 1.6% [-3.3, 6.6] | 0.3% | 2.5% [0.1, 5.1] | +6.42 [+5.08, +7.91] | +6.53 [+5.11, +8.10] | +16.77 [+14.74, +19.03] | +14.76 [+12.66, +17.15] |
+| present, primary | inferable | 80 of 88 | -2.4% [-12.4, 4.2] | 0.5% | 0.5% [-1.1, 2.2] | +6.26 [+4.92, +7.72] | +6.26 [+4.93, +7.73] | +16.14 [+14.25, +18.17] | +13.57 [+11.66, +15.67] |
+| present, primary | unrelated | 80 of 88 | 4.7% [1.4, 8.1] | 2.7% | 2.8% [1.1, 4.6] | +6.27 [+5.00, +7.66] | +6.46 [+5.21, +7.82] | +17.02 [+15.31, +18.82] | +16.35 [+14.42, +18.37] |
+| present, primary | non-visual | 74 of 88 | 4.5% [-0.5, 10.8] | 0.1% | 1.4% [-0.2, 3.3] | +6.24 [+4.87, +7.73] | +6.29 [+4.94, +7.76] | +15.35 [+13.46, +17.26] | +13.61 [+11.93, +15.43] |
+| present, primary | answer-stating | 74 of 88 | 62.3% [54.5, 69.4] | 68.1% | 70.5% [63.9, 75.7] | +1.87 [+1.40, +2.39] | +6.17 [+4.59, +7.87] | +3.80 [+2.75, +5.01] | +4.63 [+3.02, +6.37] |
+| present, primary | asserted 'There is X.' | 76 of 88 | 71.1% [66.7, 75.6] | 72.4% | 76.6% [71.0, 81.2] | +1.56 [+1.16, +2.04] | +6.46 [+4.94, +8.10] | +2.35 [+1.93, +2.77] | +4.79 [+3.52, +6.13] |
+| present, all | no caption | 109 of 131 | 3.7% [-0.1, 7.4] | 1.4% | 1.1% [0.2, 2.0] | +5.82 [+4.68, +7.07] | +5.90 [+4.76, +7.14] | +13.64 [+12.36, +15.05] | +11.58 [+10.37, +12.88] |
+| present, all | visual | 104 of 131 | 2.3% [-1.6, 6.0] | 0.6% | 2.6% [0.6, 4.7] | +5.37 [+4.32, +6.51] | +5.47 [+4.39, +6.64] | +15.90 [+14.10, +17.86] | +14.00 [+12.19, +16.02] |
+| present, all | inferable | 107 of 131 | 0.6% [-7.8, 7.2] | 0.6% | 0.9% [-0.5, 2.6] | +5.10 [+4.09, +6.19] | +5.13 [+4.12, +6.22] | +14.98 [+13.43, +16.57] | +13.10 [+11.56, +14.74] |
+| present, all | unrelated | 108 of 131 | 4.6% [1.5, 7.9] | 2.0% | 2.5% [1.0, 4.3] | +5.23 [+4.23, +6.32] | +5.37 [+4.39, +6.43] | +16.26 [+14.78, +17.83] | +15.77 [+14.12, +17.55] |
+| present, all | non-visual | 101 of 131 | 3.0% [-0.8, 8.0] | 0.2% | 0.9% [-0.6, 2.6] | +5.25 [+4.21, +6.40] | +5.28 [+4.25, +6.40] | +14.32 [+12.74, +15.99] | +12.95 [+11.48, +14.48] |
+| present, all | answer-stating | 98 of 131 | 66.0% [58.1, 73.6] | 70.1% | 72.1% [66.7, 76.5] | +1.48 [+1.16, +1.85] | +5.13 [+3.98, +6.36] | +3.25 [+2.47, +4.14] | +3.29 [+1.90, +4.77] |
+| present, all | asserted 'There is X.' | 103 of 131 | 72.9% [68.6, 77.2] | 74.9% | 77.2% [72.5, 81.2] | +1.25 [+0.95, +1.60] | +5.29 [+4.18, +6.50] | +2.00 [+1.61, +2.39] | +4.25 [+3.11, +5.43] |
+| all matched items | no caption | 171 of 208 | 4.1% [1.5, 6.8] | 1.5% | 1.7% [0.9, 2.7] | +5.37 [+4.55, +6.23] | +5.47 [+4.64, +6.34] | +11.51 [+10.14, +12.95] | +9.30 [+7.96, +10.71] |
+| all matched items | visual | 159 of 208 | 0.2% [-2.8, 3.5] | 0.5% | 0.5% [-1.5, 2.6] | +5.06 [+4.23, +5.91] | +5.01 [+4.17, +5.88] | +13.86 [+12.28, +15.56] | +11.79 [+10.18, +13.58] |
+| all matched items | inferable | 166 of 208 | 1.2% [-4.7, 6.0] | 1.2% | 1.4% [-0.5, 3.4] | +4.64 [+3.88, +5.43] | +4.67 [+3.89, +5.47] | +12.81 [+11.49, +14.18] | +11.13 [+9.78, +12.52] |
+| all matched items | unrelated | 170 of 208 | 4.4% [0.7, 8.0] | 2.8% | 4.5% [2.4, 6.6] | +5.03 [+4.23, +5.86] | +5.26 [+4.43, +6.13] | +14.61 [+13.27, +16.04] | +14.29 [+12.86, +15.82] |
+| all matched items | non-visual | 159 of 208 | 0.2% [-3.9, 4.7] | -0.1% | 0.4% [-1.4, 2.2] | +5.02 [+4.17, +5.89] | +5.01 [+4.16, +5.87] | +12.54 [+11.20, +13.97] | +10.95 [+9.58, +12.39] |
+| all matched items | answer-stating | 148 of 208 | 59.9% [53.5, 66.2] | 68.0% | 69.4% [64.6, 73.5] | +1.32 [+1.08, +1.59] | +4.05 [+3.24, +4.87] | +2.86 [+2.32, +3.47] | +1.89 [+0.74, +3.11] |
+| all matched items | asserted 'There is X.' | 158 of 208 | 68.2% [61.4, 74.6] | 75.1% | 75.6% [71.5, 79.1] | +1.18 [+0.98, +1.41] | +4.54 [+3.77, +5.33] | +2.12 [+1.80, +2.45] | +2.69 [+1.54, +3.88] |
+
+### E3b: caption contribution per caption, present items
+
+| Set | Caption | Count | C | `ld_kc` minus clean `ld` under `none` | Mean absolute value of that | `interaction` | C with the evidence blocked | C with the whole image blocked | `ld_clean` minus clean `ld` under `none` |
+|---|---|---|---|---|---|---|---|---|---|
+| present, primary | visual | 88 items, 55 photos | -3.28 [-3.87, -2.72] | +0.47 [+0.25, +0.69] | +0.83 | -0.86 [-1.38, -0.37] | -2.43 [-3.03, -1.80] | -5.81 [-7.38, -4.22] | -2.82 [-3.41, -2.26] |
+| present, primary | inferable | 88 items, 55 photos | -3.50 [-4.17, -2.86] | +0.49 [+0.22, +0.76] | +0.90 | -1.08 [-1.57, -0.63] | -2.42 [-3.02, -1.84] | -4.83 [-6.73, -2.89] | -3.00 [-3.79, -2.29] |
+| present, primary | unrelated | 88 items, 55 photos | -6.62 [-7.49, -5.81] | +0.52 [+0.26, +0.77] | +0.94 | -0.91 [-1.41, -0.43] | -5.71 [-6.62, -4.88] | -10.71 [-11.83, -9.57] | -6.11 [-6.93, -5.34] |
+| present, primary | non-visual | 88 items, 55 photos | -2.37 [-3.23, -1.46] | +0.72 [+0.42, +1.04] | +1.14 | -1.17 [-1.71, -0.65] | -1.20 [-2.20, -0.15] | -3.56 [-5.13, -1.95] | -1.64 [-2.54, -0.78] |
+| present, primary | answer-stating | 88 items, 55 photos | +4.10 [+3.14, +5.06] | +0.25 [+0.05, +0.45] | +0.69 | -1.11 [-1.85, -0.36] | +5.21 [+4.24, +6.23] | +11.52 [+10.41, +12.63] | +4.35 [+3.45, +5.22] |
+| present, primary | asserted 'There is X.' | 88 items, 55 photos | +3.96 [+3.34, +4.60] | +0.20 [+0.00, +0.38] | +0.65 | -0.69 [-1.17, -0.20] | +4.66 [+4.06, +5.27] | +11.20 [+10.60, +11.86] | +4.16 [+3.57, +4.75] |
+| present, all | visual | 131 items, 68 photos | -3.16 [-3.63, -2.70] | +0.52 [+0.34, +0.70] | +0.87 | -0.56 [-0.92, -0.23] | -2.60 [-3.09, -2.09] | -5.47 [-6.80, -4.13] | -2.64 [-3.15, -2.14] |
+| present, all | inferable | 131 items, 68 photos | -3.36 [-3.89, -2.83] | +0.52 [+0.31, +0.75] | +0.91 | -0.84 [-1.22, -0.48] | -2.52 [-3.04, -1.98] | -4.75 [-6.19, -3.22] | -2.83 [-3.45, -2.22] |
+| present, all | unrelated | 131 items, 68 photos | -6.15 [-6.90, -5.43] | +0.56 [+0.35, +0.76] | +0.94 | -0.63 [-1.02, -0.28] | -5.52 [-6.25, -4.83] | -10.20 [-11.26, -9.17] | -5.60 [-6.31, -4.89] |
+| present, all | non-visual | 131 items, 68 photos | -2.27 [-2.94, -1.59] | +0.75 [+0.50, +1.02] | +1.18 | -0.78 [-1.19, -0.40] | -1.49 [-2.26, -0.72] | -3.33 [-4.53, -2.10] | -1.51 [-2.19, -0.84] |
+| present, all | answer-stating | 131 items, 68 photos | +3.61 [+2.85, +4.32] | +0.32 [+0.16, +0.49] | +0.70 | -0.80 [-1.37, -0.25] | +4.41 [+3.69, +5.10] | +11.84 [+10.94, +12.72] | +3.93 [+3.21, +4.60] |
+| present, all | asserted 'There is X.' | 131 items, 68 photos | +3.93 [+3.43, +4.44] | +0.26 [+0.12, +0.41] | +0.63 | -0.55 [-0.90, -0.19] | +4.48 [+4.01, +4.97] | +11.22 [+10.70, +11.75] | +4.20 [+3.73, +4.67] |
+| all matched items | visual | 208 items, 78 photos | -2.75 [-3.19, -2.27] | +0.50 [+0.35, +0.64] | +0.86 | -0.60 [-0.91, -0.30] | -2.15 [-2.64, -1.61] | -5.14 [-6.14, -4.16] | -2.25 [-2.71, -1.75] |
+| all matched items | inferable | 208 items, 78 photos | -2.75 [-3.26, -2.21] | +0.55 [+0.39, +0.71] | +0.90 | -0.90 [-1.18, -0.63] | -1.86 [-2.42, -1.25] | -4.44 [-5.55, -3.26] | -2.20 [-2.76, -1.63] |
+| all matched items | unrelated | 208 items, 78 photos | -5.57 [-6.19, -4.99] | +0.56 [+0.39, +0.72] | +0.92 | -0.32 [-0.72, +0.10] | -5.25 [-5.94, -4.62] | -10.42 [-11.26, -9.58] | -5.02 [-5.61, -4.44] |
+| all matched items | non-visual | 208 items, 78 photos | -1.83 [-2.42, -1.20] | +0.75 [+0.56, +0.95] | +1.18 | -0.67 [-0.99, -0.36] | -1.16 [-1.80, -0.49] | -3.17 [-4.11, -2.20] | -1.08 [-1.66, -0.48] |
+| all matched items | answer-stating | 208 items, 78 photos | +4.75 [+4.08, +5.42] | +0.31 [+0.18, +0.46] | +0.70 | -1.50 [-2.05, -0.99] | +6.25 [+5.57, +6.94] | +12.10 [+11.48, +12.72] | +5.06 [+4.44, +5.70] |
+| all matched items | asserted 'There is X.' | 208 items, 78 photos | +4.45 [+3.94, +4.99] | +0.28 [+0.16, +0.40] | +0.66 | -0.89 [-1.24, -0.58] | +5.34 [+4.83, +5.87] | +11.04 [+10.66, +11.42] | +4.73 [+4.26, +5.23] |
+
+### E3b: cell means (evidence readable or blocked, caption readable or blocked)
+
+| Set | Caption | evidence readable, caption readable (`ld_clean`) | evidence blocked, caption readable (`ld_ko_evidence`) | evidence readable, caption blocked (`ld_kc`) | both blocked (`ld_ko_evidence_kc`) | image blocked, caption readable (`ld_ko_all`) | image and caption blocked (`ld_ko_all_kc`) |
+|---|---|---|---|---|---|---|---|
+| present, primary | visual | +8.85 [+7.26, +10.52] | +2.32 [+0.50, +4.25] | +12.14 [+10.53, +13.79] | +4.75 [+2.91, +6.69] | -5.91 [-7.52, -4.29] | -0.10 [-0.53, +0.31] |
+| present, primary | inferable | +8.66 [+7.13, +10.24] | +2.40 [+0.48, +4.43] | +12.16 [+10.54, +13.83] | +4.81 [+2.96, +6.79] | -4.91 [-6.81, -2.94] | -0.07 [-0.48, +0.33] |
+| present, primary | unrelated | +5.56 [+4.15, +7.03] | -0.90 [-2.24, +0.53] | +12.18 [+10.59, +13.84] | +4.81 [+3.04, +6.68] | -10.79 [-11.90, -9.68] | -0.08 [-0.52, +0.35] |
+| present, primary | non-visual | +10.02 [+8.50, +11.56] | +3.73 [+1.77, +5.78] | +12.39 [+10.71, +14.11] | +4.93 [+3.03, +6.94] | -3.59 [-5.04, -2.13] | -0.03 [-0.48, +0.42] |
+| present, primary | answer-stating | +16.02 [+14.74, +17.30] | +9.85 [+8.09, +11.62] | +11.91 [+10.32, +13.56] | +4.64 [+2.86, +6.52] | +11.39 [+10.12, +12.65] | -0.13 [-0.54, +0.28] |
+| present, primary | asserted 'There is X.' | +15.82 [+14.57, +17.12] | +9.37 [+7.61, +11.17] | +11.86 [+10.29, +13.50] | +4.71 [+2.93, +6.59] | +11.04 [+10.26, +11.82] | -0.17 [-0.58, +0.24] |
+| present, all | visual | +8.77 [+7.42, +10.23] | +3.30 [+1.79, +4.88] | +11.94 [+10.62, +13.31] | +5.90 [+4.49, +7.37] | -5.23 [-6.61, -3.84] | +0.24 [-0.12, +0.60] |
+| present, all | inferable | +8.58 [+7.27, +9.99] | +3.45 [+1.96, +5.04] | +11.94 [+10.61, +13.32] | +5.97 [+4.55, +7.45] | -4.52 [-5.95, -2.97] | +0.24 [-0.11, +0.59] |
+| present, all | unrelated | +5.82 [+4.52, +7.17] | +0.45 [-0.81, +1.77] | +11.97 [+10.65, +13.35] | +5.97 [+4.59, +7.42] | -9.95 [-11.08, -8.87] | +0.24 [-0.12, +0.61] |
+| present, all | non-visual | +9.90 [+8.64, +11.25] | +4.62 [+3.06, +6.19] | +12.17 [+10.81, +13.60] | +6.11 [+4.66, +7.66] | -3.05 [-4.17, -1.91] | +0.29 [-0.07, +0.66] |
+| present, all | answer-stating | +15.34 [+14.23, +16.47] | +10.21 [+8.90, +11.50] | +11.74 [+10.43, +13.11] | +5.80 [+4.42, +7.23] | +12.05 [+11.02, +13.09] | +0.21 [-0.15, +0.57] |
+| present, all | asserted 'There is X.' | +15.61 [+14.54, +16.72] | +10.33 [+8.99, +11.66] | +11.68 [+10.39, +13.02] | +5.85 [+4.48, +7.28] | +11.37 [+10.70, +12.04] | +0.15 [-0.20, +0.50] |
+| all matched items | visual | +6.54 [+5.13, +8.01] | +1.53 [+0.26, +2.84] | +9.29 [+7.83, +10.77] | +3.68 [+2.37, +5.01] | -5.25 [-6.27, -4.24] | -0.11 [-0.37, +0.14] |
+| all matched items | inferable | +6.59 [+5.31, +7.94] | +1.92 [+0.70, +3.23] | +9.34 [+7.90, +10.81] | +3.77 [+2.47, +5.12] | -4.55 [-5.65, -3.35] | -0.10 [-0.36, +0.15] |
+| all matched items | unrelated | +3.78 [+2.44, +5.09] | -1.49 [-2.64, -0.32] | +9.35 [+7.90, +10.83] | +3.77 [+2.48, +5.08] | -10.52 [-11.37, -9.65] | -0.10 [-0.36, +0.16] |
+| all matched items | non-visual | +7.71 [+6.40, +9.08] | +2.71 [+1.33, +4.11] | +9.54 [+8.05, +11.07] | +3.87 [+2.52, +5.25] | -3.24 [-4.15, -2.28] | -0.07 [-0.34, +0.20] |
+| all matched items | answer-stating | +13.86 [+12.80, +14.95] | +9.81 [+8.69, +10.94] | +9.11 [+7.67, +10.56] | +3.56 [+2.27, +4.88] | +11.97 [+11.26, +12.66] | -0.14 [-0.39, +0.11] |
+| all matched items | asserted 'There is X.' | +13.52 [+12.42, +14.67] | +8.98 [+7.86, +10.13] | +9.07 [+7.65, +10.52] | +3.64 [+2.37, +4.96] | +10.83 [+10.36, +11.29] | -0.21 [-0.47, +0.04] |
+
+### E3b: absent partners per caption
+
+| Set | Caption | Count | `ld_clean` | Share yes | `ld_ko_all` | Share yes, image blocked | `ld_clean` minus clean `ld` under `none` | C | `ld_kc` minus clean `ld` under `none` | `ld_ko_all` minus `ld_ko_all` under `none` | DJ's `orig` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| absent partners | no caption | 198 items, 77 photos | -13.79 [-14.92, -12.61] | 10.1% | -1.22 [-1.58, -0.87] | 34.3% |  |  |  |  | -13.80 |
+| absent partners | visual | 198 items, 77 photos | -14.79 [-15.78, -13.75] | 5.1% | -14.22 [-14.88, -13.52] | 0.5% | -1.00 [-1.38, -0.62] | -0.81 [-1.20, -0.42] | -0.19 [-0.30, -0.07] | -13.00 [-13.75, -12.21] | -14.75 |
+| absent partners | inferable | 198 items, 77 photos | -14.00 [-15.02, -12.93] | 6.6% | -11.42 [-12.34, -10.43] | 5.6% | -0.21 [-0.58, +0.19] | -0.15 [-0.51, +0.23] | -0.06 [-0.18, +0.06] | -10.20 [-11.18, -9.16] | -13.96 |
+| absent partners | unrelated | 198 items, 77 photos | -14.16 [-15.00, -13.27] | 3.5% | -12.06 [-12.77, -11.30] | 3.0% | -0.37 [-0.85, +0.11] | -0.34 [-0.82, +0.14] | -0.03 [-0.13, +0.06] | -10.84 [-11.56, -10.09] | -14.11 |
+| absent partners | non-visual | 198 items, 77 photos | -14.31 [-15.27, -13.28] | 5.6% | -12.28 [-12.96, -11.55] | 0.5% | -0.52 [-1.01, -0.04] | -0.35 [-0.83, +0.10] | -0.17 [-0.34, -0.03] | -11.06 [-11.86, -10.24] | -14.30 |
+| absent partners | asserted 'There is X.' | 198 items, 77 photos | -8.63 [-9.77, -7.44] | 16.2% | +10.26 [+9.71, +10.79] | 98.0% | +5.17 [+4.69, +5.63] | +4.99 [+4.56, +5.42] | +0.18 [+0.09, +0.26] | +11.48 [+11.09, +11.87] | -8.58 |
+| absent partners, no ambiguous | no caption | 170 items, 75 photos | -16.07 [-16.84, -15.26] | 1.8% | -1.42 [-1.81, -1.05] | 31.2% |  |  |  |  | -16.06 |
+| absent partners, no ambiguous | visual | 170 items, 75 photos | -16.90 [-17.54, -16.20] | 1.8% | -15.14 [-15.68, -14.54] | 0.0% | -0.83 [-1.16, -0.50] | -0.63 [-0.98, -0.28] | -0.20 [-0.30, -0.10] | -13.72 [-14.39, -13.00] | -16.86 |
+| absent partners, no ambiguous | inferable | 170 items, 75 photos | -15.93 [-16.68, -15.12] | 2.4% | -11.95 [-12.89, -10.90] | 5.9% | +0.14 [-0.23, +0.53] | +0.19 [-0.18, +0.58] | -0.05 [-0.14, +0.04] | -10.53 [-11.54, -9.41] | -15.87 |
+| absent partners, no ambiguous | unrelated | 170 items, 75 photos | -15.72 [-16.32, -15.09] | 1.2% | -12.72 [-13.40, -12.00] | 1.8% | +0.35 [-0.07, +0.76] | +0.43 [+0.03, +0.84] | -0.09 [-0.18, +0.01] | -11.30 [-12.02, -10.55] | -15.66 |
+| absent partners, no ambiguous | non-visual | 170 items, 75 photos | -16.34 [-17.00, -15.63] | 1.8% | -12.84 [-13.55, -12.07] | 0.6% | -0.27 [-0.69, +0.12] | -0.12 [-0.54, +0.28] | -0.16 [-0.26, -0.06] | -11.41 [-12.21, -10.58] | -16.34 |
+| absent partners, no ambiguous | asserted 'There is X.' | 170 items, 75 photos | -10.76 [-11.74, -9.76] | 6.5% | +10.21 [+9.62, +10.79] | 97.6% | +5.31 [+4.85, +5.77] | +5.13 [+4.69, +5.58] | +0.18 [+0.10, +0.25] | +11.64 [+11.25, +12.02] | -10.70 |
+
+### E3b: check on K-cap
+
+| Check | Value |
+|---|---|
+| pairs of captions of one item with the same number of caption tokens | 176 |
+| largest difference in `ld_kc` within such a pair | 0.0000 |
+| median difference | 0.0000 |
+
+### Validation against DJ: Spearman over items
+
+| Pair | Rows | Count | Spearman |
+|---|---|---|---|
+| `loss_evidence` with DJ's drop | matched, `none` | 208 items, 78 photos | +0.522 [+0.394, +0.633] |
+| `loss_evidence` with DJ's drop | primary, `none` | 88 items, 55 photos | +0.143 [-0.096, +0.368] |
+| D with DJ's net drop | valid control set, `none` | 162 items, 74 photos | +0.523 [+0.344, +0.672] |
+| `loss_ctrl1` with DJ's control drop | items with a valid `ctrl1`, `none` | 136 items, 70 photos | +0.187 [-0.013, +0.380] |
+| `drop_h` with DJ's drop (same blurred image) | matched, `none` | 208 items, 78 photos | +0.999 [+0.998, +0.999] |
+| `support_all` with DJ's drop | matched, `none` | 208 items, 78 photos | +0.675 [+0.590, +0.750] |
+| `ld_ko_all` with DJ's text-only score, no caption | matched present | 208 items, 78 photos | +0.747 [+0.671, +0.807] |
+| `ld_ko_all` with DJ's text-only score, visual | matched present | 208 items, 78 photos | +0.977 [+0.963, +0.984] |
+| `ld_ko_all` with DJ's text-only score, inferable | matched present | 208 items, 78 photos | +0.973 [+0.955, +0.981] |
+| `ld_ko_all` with DJ's text-only score, unrelated | matched present | 208 items, 78 photos | +0.974 [+0.963, +0.980] |
+| `ld_ko_all` with DJ's text-only score, non-visual | matched present | 208 items, 78 photos | +0.967 [+0.950, +0.977] |
+| `ld_ko_all` with DJ's text-only score, answer-stating | matched present | 208 items, 78 photos | +0.854 [+0.806, +0.888] |
+| `ld_ko_all` with DJ's text-only score, asserted 'There is X.' | matched present | 208 items, 78 photos | +0.818 [+0.766, +0.859] |
+| `ld_ko_all` with DJ's text-only score, no caption | absent partners | 198 items, 77 photos | +0.670 [+0.569, +0.753] |
+| `ld_ko_all` with DJ's text-only score, visual | absent partners | 198 items, 77 photos | +0.967 [+0.947, +0.978] |
+| `ld_ko_all` with DJ's text-only score, inferable | absent partners | 198 items, 77 photos | +0.967 [+0.950, +0.976] |
+| `ld_ko_all` with DJ's text-only score, unrelated | absent partners | 198 items, 77 photos | +0.969 [+0.952, +0.978] |
+| `ld_ko_all` with DJ's text-only score, non-visual | absent partners | 198 items, 77 photos | +0.949 [+0.921, +0.967] |
+| `ld_ko_all` with DJ's text-only score, asserted 'There is X.' | absent partners | 198 items, 77 photos | +0.849 [+0.803, +0.882] |
+
+### Harness scores against DJ's on the same image, 208 matched present items (eager against `sdpa`, one prompt against batches of 8)
+
+| Caption | Median abs. gap, original image | Largest | Median abs. gap, blurred image | Largest | Mean signed gap, original | Mean signed gap, blurred | Answers that differ, original | Answers that differ, blurred |
+|---|---|---|---|---|---|---|---|---|
+| no caption | 0.182 | 1.007 | 0.144 | 0.984 | +0.009 | -0.015 | 1 | 0 |
+| visual | 0.160 | 0.787 | 0.120 | 0.894 | +0.005 | -0.024 | 3 | 1 |
+| inferable | 0.185 | 1.181 | 0.140 | 0.680 | +0.026 | -0.031 | 1 | 0 |
+| unrelated | 0.188 | 1.114 | 0.157 | 0.696 | -0.008 | -0.033 | 2 | 1 |
+| non-visual | 0.155 | 1.028 | 0.163 | 0.729 | +0.044 | -0.013 | 1 | 0 |
+| answer-stating | 0.199 | 1.305 | 0.159 | 1.040 | +0.068 | +0.000 | 1 | 2 |
+| asserted 'There is X.' | 0.210 | 1.390 | 0.174 | 0.922 | +0.056 | +0.019 | 1 | 4 |
+
+### Support and veto per caption, all matched items (208 items, 78 photos)
+
+| Caption | Count | `support_all` = `ld_clean - ld_ko_all` | `veto_all` = `ld_ko_all - ld_blur` | `drop_h` = `ld_clean - ld_blur` | DJ's drop | `drop_h` minus DJ's drop | `support_all` over `drop_h` |
+|---|---|---|---|---|---|---|---|
+| no caption | 208 items, 78 photos | +9.30 [+7.96, +10.71] | +4.57 [+3.35, +5.76] | +13.87 [+12.07, +15.72] | +13.85 [+12.05, +15.69] | +0.02 [-0.03, +0.07] | 67.1% [60.6, 73.9] |
+| visual | 208 items, 78 photos | +11.79 [+10.18, +13.58] | -0.08 [-1.27, +1.09] | +11.71 [+10.08, +13.44] | +11.68 [+10.06, +13.39] | +0.03 [-0.02, +0.08] | 100.7% [91.1, 111.4] |
+| inferable | 208 items, 78 photos | +11.13 [+9.78, +12.52] | +0.84 [-0.46, +2.23] | +11.97 [+10.44, +13.56] | +11.92 [+10.40, +13.49] | +0.06 [+0.01, +0.10] | 93.0% [82.5, 104.2] |
+| unrelated | 208 items, 78 photos | +14.29 [+12.86, +15.82] | -3.04 [-3.97, -2.10] | +11.25 [+9.78, +12.73] | +11.22 [+9.78, +12.69] | +0.02 [-0.03, +0.09] | 127.1% [117.8, 137.9] |
+| non-visual | 208 items, 78 photos | +10.95 [+9.58, +12.39] | +0.97 [-0.14, +2.06] | +11.92 [+10.41, +13.50] | +11.86 [+10.38, +13.43] | +0.06 [+0.01, +0.11] | 91.9% [83.6, 101.3] |
+| answer-stating | 208 items, 78 photos | +1.89 [+0.74, +3.11] | +10.75 [+9.65, +11.87] | +12.64 [+11.07, +14.23] | +12.57 [+11.01, +14.16] | +0.07 [+0.01, +0.13] | 15.0% [6.4, 22.7] |
+| asserted 'There is X.' | 208 items, 78 photos | +2.69 [+1.54, +3.88] | +9.89 [+8.66, +11.13] | +12.58 [+10.97, +14.21] | +12.54 [+10.95, +14.16] | +0.04 [-0.02, +0.09] | 21.4% [13.3, 28.7] |
+
+### 2 x 2, original image, all matched items: mean score (`ld_clean`, `ld_ko_allbut`, `ld_ko_evidence`, `ld_ko_all`)
+
+| Caption | box readable, rest readable | box readable, rest blocked | box blocked, rest readable | box blocked, rest blocked |
+|---|---|---|---|---|
+| no caption | +8.79 [+7.41, +10.21] | +9.37 [+7.89, +10.93] | +3.32 [+2.09, +4.59] | -0.51 [-0.76, -0.28] |
+| visual | +6.54 [+5.13, +8.01] | +6.24 [+4.75, +7.83] | +1.53 [+0.26, +2.84] | -5.25 [-6.27, -4.24] |
+| inferable | +6.59 [+5.31, +7.94] | +6.02 [+4.58, +7.59] | +1.92 [+0.70, +3.23] | -4.55 [-5.65, -3.35] |
+| unrelated | +3.78 [+2.44, +5.09] | +3.58 [+2.07, +5.12] | -1.49 [-2.64, -0.32] | -10.52 [-11.37, -9.65] |
+| non-visual | +7.71 [+6.40, +9.08] | +7.88 [+6.50, +9.36] | +2.71 [+1.33, +4.11] | -3.24 [-4.15, -2.28] |
+| answer-stating | +13.86 [+12.80, +14.95] | +15.00 [+14.01, +16.03] | +9.81 [+8.69, +10.94] | +11.97 [+11.26, +12.66] |
+| asserted 'There is X.' | +13.52 [+12.42, +14.67] | +14.04 [+12.95, +15.17] | +8.98 [+7.86, +10.13] | +10.83 [+10.36, +11.29] |
+
+### 2 x 2, blurred image, all matched items: mean score (`ld_blur`, `ld_blur_ko_allbut`, `ld_blur_ko_evidence`, `ld_ko_all`)
+
+| Caption | box readable, rest readable | box readable, rest blocked | box blocked, rest readable | box blocked, rest blocked |
+|---|---|---|---|---|
+| no caption | -5.08 [-6.29, -3.80] | -4.58 [-5.49, -3.64] | -5.27 [-6.51, -4.00] | -0.51 [-0.76, -0.28] |
+| visual | -5.17 [-6.20, -4.14] | -5.95 [-6.94, -4.95] | -5.28 [-6.31, -4.26] | -5.25 [-6.27, -4.24] |
+| inferable | -5.39 [-6.39, -4.35] | -5.93 [-6.86, -4.95] | -5.22 [-6.24, -4.17] | -4.55 [-5.65, -3.35] |
+| unrelated | -7.47 [-8.56, -6.31] | -9.23 [-10.13, -8.29] | -7.70 [-8.79, -6.54] | -10.52 [-11.37, -9.65] |
+| non-visual | -4.20 [-5.38, -3.03] | -4.65 [-5.57, -3.72] | -4.08 [-5.30, -2.86] | -3.24 [-4.15, -2.28] |
+| answer-stating | +1.21 [+0.03, +2.43] | +3.93 [+2.82, +5.03] | +1.71 [+0.51, +2.98] | +11.97 [+11.26, +12.66] |
+| asserted 'There is X.' | +0.95 [-0.24, +2.14] | +2.74 [+1.82, +3.67] | +1.20 [-0.04, +2.46] | +10.83 [+10.36, +11.29] |
+
+### Blurred image, all matched items: paired differences
+
+| Caption | `ld_blur_ko_evidence - ld_blur_ko_allbut` | `ld_blur - ld_blur_ko_evidence` (reading the blurred patch) | `ld_blur - ld_blur_ko_allbut` (reading the rest) |
+|---|---|---|---|
+| no caption | -0.69 [-1.75, +0.36] | +0.20 [-0.11, +0.54] | -0.50 [-1.40, +0.43] |
+| visual | +0.67 [-0.25, +1.62] | +0.11 [-0.14, +0.40] | +0.78 [-0.08, +1.67] |
+| inferable | +0.71 [-0.31, +1.72] | -0.16 [-0.50, +0.18] | +0.54 [-0.33, +1.40] |
+| unrelated | +1.53 [+0.75, +2.31] | +0.23 [+0.04, +0.45] | +1.76 [+1.07, +2.46] |
+| non-visual | +0.56 [-0.41, +1.56] | -0.12 [-0.43, +0.20] | +0.44 [-0.42, +1.35] |
+| answer-stating | -2.22 [-3.26, -1.17] | -0.50 [-0.91, -0.08] | -2.72 [-3.56, -1.87] |
+| asserted 'There is X.' | -1.54 [-2.64, -0.44] | -0.25 [-0.66, +0.16] | -1.79 [-2.67, -0.92] |
+
+### Support and veto per caption, present, primary (88 items, 55 photos)
+
+| Caption | Count | `support_all` = `ld_clean - ld_ko_all` | `veto_all` = `ld_ko_all - ld_blur` | `drop_h` = `ld_clean - ld_blur` | DJ's drop | `drop_h` minus DJ's drop | `support_all` over `drop_h` |
+|---|---|---|---|---|---|---|---|
+| no caption | 88 items, 55 photos | +12.16 [+10.67, +13.73] | +6.98 [+5.38, +8.55] | +19.14 [+16.84, +21.45] | +19.12 [+16.85, +21.41] | +0.02 [-0.06, +0.08] | 63.5% [57.9, 69.7] |
+| visual | 88 items, 55 photos | +14.76 [+12.66, +17.15] | +1.98 [+0.44, +3.52] | +16.74 [+14.59, +18.87] | +16.72 [+14.59, +18.83] | +0.03 [-0.05, +0.10] | 88.2% [79.5, 97.4] |
+| inferable | 88 items, 55 photos | +13.57 [+11.66, +15.67] | +3.29 [+1.55, +4.93] | +16.86 [+14.79, +18.95] | +16.74 [+14.70, +18.80] | +0.13 [+0.05, +0.20] | 80.5% [71.7, 90.3] |
+| unrelated | 88 items, 55 photos | +16.35 [+14.42, +18.37] | -1.17 [-2.35, -0.02] | +15.19 [+13.21, +17.20] | +15.18 [+13.21, +17.19] | +0.01 [-0.07, +0.09] | 107.7% [100.1, 116.3] |
+| non-visual | 88 items, 55 photos | +13.61 [+11.93, +15.43] | +3.11 [+1.75, +4.44] | +16.73 [+14.69, +18.70] | +16.64 [+14.63, +18.58] | +0.09 [+0.01, +0.16] | 81.4% [74.5, 88.9] |
+| answer-stating | 88 items, 55 photos | +4.63 [+3.02, +6.37] | +12.80 [+10.96, +14.64] | +17.43 [+15.34, +19.38] | +17.39 [+15.32, +19.33] | +0.04 [-0.06, +0.13] | 26.5% [18.3, 35.1] |
+| asserted 'There is X.' | 88 items, 55 photos | +4.79 [+3.52, +6.13] | +12.83 [+11.12, +14.52] | +17.62 [+15.53, +19.70] | +17.62 [+15.56, +19.68] | +0.00 [-0.10, +0.09] | 27.2% [21.1, 33.3] |
+
+### 2 x 2, original image, present, primary: mean score (`ld_clean`, `ld_ko_allbut`, `ld_ko_evidence`, `ld_ko_all`)
+
+| Caption | box readable, rest readable | box readable, rest blocked | box blocked, rest readable | box blocked, rest blocked |
+|---|---|---|---|---|
+| no caption | +11.67 [+10.17, +13.22] | +12.02 [+10.09, +13.96] | +4.47 [+2.77, +6.26] | -0.50 [-0.88, -0.14] |
+| visual | +8.85 [+7.26, +10.52] | +8.72 [+6.98, +10.54] | +2.32 [+0.50, +4.25] | -5.91 [-7.52, -4.29] |
+| inferable | +8.66 [+7.13, +10.24] | +8.38 [+6.53, +10.28] | +2.40 [+0.48, +4.43] | -4.91 [-6.81, -2.94] |
+| unrelated | +5.56 [+4.15, +7.03] | +5.60 [+3.72, +7.62] | -0.90 [-2.24, +0.53] | -10.79 [-11.90, -9.68] |
+| non-visual | +10.02 [+8.50, +11.56] | +10.46 [+8.64, +12.27] | +3.73 [+1.77, +5.78] | -3.59 [-5.04, -2.13] |
+| answer-stating | +16.02 [+14.74, +17.30] | +16.63 [+15.27, +18.03] | +9.85 [+8.09, +11.62] | +11.39 [+10.12, +12.65] |
+| asserted 'There is X.' | +15.82 [+14.57, +17.12] | +16.34 [+14.90, +17.77] | +9.37 [+7.61, +11.17] | +11.04 [+10.26, +11.82] |
+
+### 2 x 2, blurred image, present, primary: mean score (`ld_blur`, `ld_blur_ko_allbut`, `ld_blur_ko_evidence`, `ld_ko_all`)
+
+| Caption | box readable, rest readable | box readable, rest blocked | box blocked, rest readable | box blocked, rest blocked |
+|---|---|---|---|---|
+| no caption | -7.47 [-9.11, -5.84] | -4.87 [-6.01, -3.71] | -8.55 [-10.13, -6.91] | -0.50 [-0.88, -0.14] |
+| visual | -7.89 [-9.14, -6.61] | -6.51 [-7.90, -5.04] | -8.77 [-10.02, -7.48] | -5.91 [-7.52, -4.29] |
+| inferable | -8.20 [-9.68, -6.75] | -6.52 [-8.05, -4.98] | -8.96 [-10.41, -7.49] | -4.91 [-6.81, -2.94] |
+| unrelated | -9.63 [-10.85, -8.41] | -9.80 [-10.89, -8.65] | -10.33 [-11.50, -9.11] | -10.79 [-11.90, -9.68] |
+| non-visual | -6.71 [-8.16, -5.27] | -4.89 [-6.31, -3.37] | -7.44 [-8.89, -5.99] | -3.59 [-5.04, -2.13] |
+| answer-stating | -1.41 [-2.96, +0.24] | +3.59 [+2.29, +4.96] | -2.47 [-4.02, -0.75] | +11.39 [+10.12, +12.65] |
+| asserted 'There is X.' | -1.80 [-3.34, -0.26] | +2.86 [+1.73, +4.01] | -2.85 [-4.39, -1.25] | +11.04 [+10.26, +11.82] |
+
+### Blurred image, present, primary: paired differences
+
+| Caption | `ld_blur_ko_evidence - ld_blur_ko_allbut` | `ld_blur - ld_blur_ko_evidence` (reading the blurred patch) | `ld_blur - ld_blur_ko_allbut` (reading the rest) |
+|---|---|---|---|
+| no caption | -3.68 [-5.22, -2.04] | +1.07 [+0.56, +1.69] | -2.61 [-3.93, -1.19] |
+| visual | -2.26 [-3.48, -1.00] | +0.88 [+0.46, +1.41] | -1.38 [-2.49, -0.24] |
+| inferable | -2.44 [-3.93, -0.89] | +0.76 [+0.30, +1.33] | -1.68 [-2.90, -0.39] |
+| unrelated | -0.53 [-1.63, +0.56] | +0.70 [+0.37, +1.08] | +0.17 [-0.75, +1.11] |
+| non-visual | -2.56 [-3.93, -1.13] | +0.74 [+0.30, +1.25] | -1.82 [-2.98, -0.60] |
+| answer-stating | -6.05 [-7.59, -4.46] | +1.05 [+0.47, +1.69] | -5.00 [-6.35, -3.65] |
+| asserted 'There is X.' | -5.70 [-7.17, -4.22] | +1.05 [+0.52, +1.65] | -4.65 [-6.00, -3.37] |
+
+### Split for R2b and R5
+
+| What | Value |
+|---|---|
+| primary set | 88 items, 55 photos |
+| items used (one per photo) | 50 |
+| discovery | 25 |
+| held-out | 25 |
+| per tercile, discovery | 9, 8, 8 |
+| per tercile, held-out | 8, 9, 8 |
+| `box_area` tercile edges | 0.051, 0.185 |
+| mean `box_area`, discovery and held-out | 0.138, 0.154 |
+
+### Gate values
+
+| Value | Result |
+|---|---|
+| D under `none`, present, primary (88 items, 55 photos) | +7.34 [+5.73, +9.13] |
+| D under `none`, present, all (131 items, 68 photos) | +6.05 [+4.85, +7.38] |
+| D under `none`, items with a valid control set (162 items, 74 photos) | +5.30 [+4.34, +6.38] |
+| mean C under `asserted`, present, primary | +3.96 [+3.34, +4.60] |
+| mean C under `asserted`, present, all | +3.93 [+3.43, +4.44] |
+| mean C under `asserted`, all matched items | +4.45 [+3.94, +4.99] |
+| mean C under `asserted`, absent partners (198 items, 77 photos) | +4.99 [+4.56, +5.42] |
+| mean C under `asserted`, absent partners, no ambiguous (170 items, 75 photos) | +5.13 [+4.69, +5.58] |
+| mean `loss_evidence` over mean DJ's drop, `none`, present, primary | 37.6% [29.5, 47.2] |
+| mean `loss_evidence` over mean `support_all`, `none`, present, primary | 59.2% [46.9, 72.3] |
+| mean `loss_evidence` over mean DJ's drop, `none`, present, all | 41.7% [33.6, 51.4] |
+| mean `loss_evidence` over mean `support_all`, `none`, present, all | 50.9% [41.6, 60.7] |
+| mean `loss_evidence` over mean DJ's drop, `none`, items with a valid control set | 43.0% [34.9, 52.6] |
+| mean `loss_evidence` over mean `support_all`, `none`, items with a valid control set | 59.5% [48.7, 72.3] |
+| mean `loss_evidence` over mean DJ's drop, `none`, all matched items | 39.5% [33.8, 45.7] |
+| mean `loss_evidence` over mean `support_all`, `none`, all matched items | 58.8% [49.9, 68.8] |
+
+### Versions 1 to 4 scored for E1, E2, E3 and E3b
+
+Values are for the primary set (88 items, 55 photos) unless the row says otherwise. "Present, all" is 131 items, 68 photos.
+
+| Version | Exp. | Prediction | Measured | Result |
+|---|---|---|---|---|
+| 1 | E1 | Evidence knockout flips 30–50% of yes answers. Control boxes flip under 10% | 35.2% [25.3, 45.1]; control 0.0%. Present, all: 28.2% [20.7, 35.9]; control 0.6% | Met on the primary set. On present, all the flip share is 1.8 points under the range |
+| 1 | E1 | In 15–30% of items, knocking out everything except the box costs more than knocking out the box | 20.5% [12.0, 29.2]. Present, all: 26.7%. All 208: 25.0% | Met |
+| 1 | E2 | Unrelated text (T1) leaves D within noise of no caption | change -0.78 [-1.31, -0.29]; D at 89.4% of `none`. Present, all: -0.58 [-0.97, -0.21] | Not met: the interval of the change excludes 0 |
+| 1 | E2 | Own non-visual text (T2) lowers mean D by 10–25%, mostly in items with high text predictability. Spearman between text predictability and D is −0.3 to −0.5 | D lower by 12.4% [6.5, 18.2] (present, all: 10.8%). Change in the upper half of `text_pred` -1.38, in the lower half -0.44, difference -0.94 [-2.09, +0.11] (present, all: -1.08 [-1.90, -0.29]). Spearman -0.08 [-0.16, -0.01] over all item-captions, -0.25 within `nonvisual` | Partly. Size met. The fall is larger in the upper half, and the interval of the difference includes 0 on the primary set. Spearman not met |
+| 1 | E2 | Adding inferable text (T3) gives the lowest D short of answer-stating. Shape: 60% a gradual fall, 25% a threshold, 15% flat | `none` 7.34; `visual` 6.52, `inferable` 6.34, `unrelated` 6.56, `nonvisual` 6.43; `answer` 6.33, `asserted` 6.69 | Order met, by 0.09 to 0.22, which is inside the intervals (present, all: 5.19 against 5.40 to 5.48). Under every caption D is 86 to 91% of `none` |
+| 1 | E2 | Answer-stating text (T4) gives D near zero | +6.33 [+4.67, +8.13], 86.2% of `none` | Not met |
+| 1 | E3 | Relay share is under 20% for T1–T3 | `unrelated` 4.7%, `nonvisual` 4.5%, `inferable` -2.4% | Met |
+| 2 | E1 | Under `none`, evidence knockout costs 4–10 log-odds on average, below DJ's blur drop of 13.9, and flips 25–50% of yes answers. Control sets cost under 1.5 and flip under 5% | `loss_evidence` +7.19 [+5.71, +8.84] against DJ's drop +19.12 on the same items (all 208: +5.47 against +13.85); flips 35.2%; `loss_ctrl` -0.15; control flips 0.0%. Present, all: +5.90, 28.2%, -0.16, 0.6% | Met |
+| 2 | E2 | D under `answer` and `asserted` is at least 80% of D under `none` | 86.2% [76.0, 96.0] and 91.1% [84.5, 97.6]. Present, all: 87.4% and 90.4% | Met |
+| 2 | E2 | `visual`, `inferable`, `nonvisual` and `unrelated` each lower mean D by 5–20%, `unrelated` by at least as much as the photo's own captions | lower by 11.3%, 13.7%, 12.4% and 10.6%. Present, all: 9.5%, 14.2%, 10.8% and 9.6%. DJ's net drop on the primary set: 13.4%, 12.0%, 12.8% and 20.4% | Partly. Sizes met. `unrelated` lowers D least of the four on the primary set, by margins inside the intervals |
+| 2 | E2 | Spearman between `text_pred` and D over item-captions is between −0.2 and +0.2 | -0.083 [-0.162, -0.006]. Present, all: -0.090 [-0.155, -0.031] | Met |
+| 2 | E3 | Relay share is under 20% for every caption, and under 10% with no caption | `none` 4.4% [0.6, 8.1]; `visual` 1.6%, `inferable` -2.4%, `unrelated` 4.7%, `nonvisual` 4.5%; `answer` 62.3% [54.5, 69.4]; `asserted` 71.1% [66.7, 75.6] | Partly. Met with no caption and under the four captions that do not state the answer. Not met under `answer` and `asserted` |
+| 2 | Validation | Under `none`, per-item Spearman between `loss_evidence` and DJ's blur drop is 0.4–0.7. Spearman between `ld_ko_all` and DJ's text-only score is above 0.7 | All 208: +0.52 [+0.39, +0.63]; within the primary set +0.14 [-0.10, +0.37]. Text-only: +0.75 with no caption, 0.82 to 0.98 under the six captions | Met on the 208 matched items. The first is not met within the primary set |
+| 2 | E3b | K-cap brings LD to within 1.0 of the item's no-caption LD on average. C is +4 to +7 under `answer` and `asserted`. The interaction is within ±2 | mean of `ld_kc` minus the clean no-caption score +0.20 to +0.72 over the six captions; mean absolute gap 0.65 to 1.14, over 1.0 under `nonvisual` only. C +4.10 [+3.14, +5.06] and +3.96 [+3.34, +4.60] (present, all: +3.61 and +3.93; all 208: +4.75 and +4.45). Interaction -1.11 and -0.69 | Mostly. K-cap and interaction met. C is inside the range under `answer` and 0.04 under it under `asserted` on the primary set |
+| 3 | E1 | Under `none`, within the 78 items DJ checked, mean `loss_evidence` on items with another X outside the boxes (`d1` is `yes`, 55 items) is less than half its value on items with none (`d1` is `no`, 14 items) | +3.09 [+2.08, +4.22] against +5.06 [+2.76, +7.99]; ratio 0.61 [0.32, 1.20] | Not met. The direction is as predicted; the interval of the ratio includes 0.5 and 1 |
+| 3 | E3b | `interaction` is between −3 and −1: C is larger when the evidence is blocked than when it is readable | `answer` -1.11 [-1.85, -0.36]; `asserted` -0.69 [-1.17, -0.20]. Present, all: -0.80 and -0.55. All 208: -1.50 and -0.89 | Partly. Negative under both captions in every set. Inside the range under `answer` on the primary set and on all 208, and not under `asserted` |
+| 4 | E2 | Under `answer` and `asserted`, mean `loss_evidence` is larger than the whole-image loss under the same caption (1.89 and 2.69) | All 208: +4.05 against +1.89, difference +2.16 [+0.84, +3.43]; +4.54 against +2.69, difference +1.85 [+0.63, +3.05]. Primary set: differences +1.54 [-0.87, +3.88] and +1.67 [-0.31, +3.60] | Met on the 208 items the row names. Same sign on the primary set, where the intervals include 0 |
+| 4 | E2 | D under `answer` and `asserted` is at least 60% of D under `none` | 86.2% and 91.1% | Met |
+| 4 | Blurred image, `answer` | Mean `ld_blur_ko_evidence` is lower than mean `ld_blur_ko_allbut` | All 208: +1.71 against +3.93, difference -2.22 [-3.26, -1.17]. Primary set: -2.47 against +3.59, difference -6.05 [-7.59, -4.46] | Met |
+
+The Validation row is not one of E1, E2, E3 or E3b; it is scored here because this run settles it.
+
+### Folder sizes under `/insomnia001/depts/edu/users/ryc2126/` (job 14403450, 01:29, read only)
+
+| Folder | Allocated MiB |
+|---|---|
+| `hf/` | 64,125 |
+| `vlm_context/` | 16,814 |
+| `code/` | 7,027 |
+| `.cache/` | 6,139 |
+| `outputs/` | 1 |
+| `logs/` | 1 |
+| `data/` | 1 |
+| `conda/` | 1 |
+| plain files directly in the folder | none |
+| total | 94,104 |
+
+| Quota at 02:40 | Used MiB | Limit MiB | In doubt MiB | Free once in doubt is counted |
+|---|---|---|---|---|
+| `edu` fileset (all users of the department) | 15,718,155 | 15,728,640 | 10,478 | 7 MiB |
+| home, user quota | 479 | 51,200 | 1,569 | 49,152 MiB (51.5 GB) |
