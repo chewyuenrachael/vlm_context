@@ -121,17 +121,19 @@ One annotator made them (Claude, from contact sheets). Use them as filters. Do n
 
 | Caption | Original | Object blurred | Drop | Control drop | Text only, present / absent |
 |---|---|---|---|---|---|
-| `none` | 8.8 | −5.1 | 13.9 | 2.5 | −3.9 / −4.0 |
-| `visual` | 6.5 | −5.2 | 11.7 | 2.0 | −5.9 / −13.3 |
-| `inferable` | 6.6 | −5.4 | 11.9 | 2.0 | −5.0 / −11.2 |
-| `nonvisual` | 7.7 | −4.2 | 11.9 | 1.9 | −4.3 / −12.3 |
-| `unrelated` | 3.8 | −7.4 | 11.2 | 2.1 | −12.6 / −12.6 |
-| `answer` | 13.8 | 1.2 | 12.6 | 1.6 | +17.3 / not run |
+| `none` | 8.8 | −5.1 | 13.9 | 2.5 | −3.36 / −4.00 |
+| `visual` | 6.5 | −5.2 | 11.7 | 2.0 | −6.01 / −14.74 |
+| `inferable` | 6.6 | −5.4 | 11.9 | 2.0 | −5.17 / −11.70 |
+| `nonvisual` | 7.7 | −4.2 | 11.9 | 1.9 | −4.81 / −13.04 |
+| `unrelated` | 3.8 | −7.4 | 11.2 | 2.1 | −11.55 / −13.08 |
+| `answer` | 13.8 | 1.2 | 12.6 | 1.6 | +17.39 / not run |
 | `asserted` | 13.5 | 0.9 | 12.5 | not reported | not reported |
+
+The text-only column is the mean over the 208 matched items and over their 208 absent partners, recomputed from DJ's `textonly.jsonl` on 13 December. It first held DJ's all-items means from `RESULTS.md` section 1 (−3.9 / −4.0 under `none`, +17.3 under `answer`).
 
 1. The image dominates. Blurring the object costs 13.9 log-odds, and blurring a random same-size box costs 2.5.
 2. Every caption that does not name X shrinks the drop by about 2 (14–19%), including a caption from another photo.
-3. A caption that states X adds +5 to +6 when an image is present, whether the object is visible or blurred, and the drop stays at 12.6. Item 9 refines this. With no image the same caption is worth about +21 (from −3.9 to +17.3).
+3. A caption that states X adds +5 to +6 when an image is present, whether the object is visible or blurred, and the drop stays at 12.6. Item 9 refines this. With no image the same caption is worth about +21 (from −3.36 to +17.39).
 4. After the blur, 28% of answers stay yes with no caption and 53% with the `answer` caption.
 5. A false `asserted` caption on absent objects shifts the score by +5.2 at every confidence level. The yes-rate goes from 11.4% to 21.5%. Flips are concentrated in the least-sure quarter: 33.5% there, 6.6% in the next quarter, none beyond.
 6. Gemma-4-12B behaves differently. The photo's own captions barely change the drop (0 to −0.7), and only a caption from another photo shrinks it (−2.0). A caption that states X helps only when the object is visible. A false caption makes it more sure of no (−1.7).
@@ -393,7 +395,7 @@ Goal: a tested harness that matches DJ's scorer, and a first answer to Q4.
 7. Write `internals/report/e0.json`:
    - balanced accuracy under `none`, clean and knocked out;
    - mean `ld_ko_all` under `none`, with DJ's text-only mean for the same items, their difference and their Spearman correlation;
-   - under `answer` and under `asserted`: mean `ld_ko_all` and the share still answering yes, beside DJ's text-only mean for `answer` (+17.3). This is Q4;
+   - under `answer` and under `asserted`: mean `ld_ko_all` and the share still answering yes, beside DJ's text-only mean for `answer` (+17.39 on the matched items). This is Q4;
    - the share of knocked-out runs whose top token is not yes or no.
 
 Done when: the unit tests pass, Parity B is within the thresholds, and knocked-out balanced accuracy under `none` is between 40% and 60%.
@@ -563,8 +565,8 @@ Two notes for scoring version 1. The last two E6 rows assume D drops as text is 
 
 | Exp. | Prediction | Confidence |
 |---|---|---|
-| E0 | With no caption and every image token blocked, balanced accuracy is 45–55% and mean LD is within 2 of DJ's text-only mean of −3.9 | Medium to high |
-| E0, Q4 | Under `answer`, mean `ld_ko_all` on present items is at least +12, close to DJ's no-image +17.3. Below +8 would mean the image's presence alone discounts the caption | Low, about even |
+| E0 | With no caption and every image token blocked, balanced accuracy is 45–55% and mean LD is within 2 of DJ's text-only mean for the same items (−3.36 for the matched present items, −4.00 for their absent partners) | Medium to high |
+| E0, Q4 | Under `answer`, mean `ld_ko_all` on present items is at least +12, close to DJ's no-image +17.39. Below +8 would mean the image's presence alone discounts the caption | Low, about even |
 | E1 | Under `none`, evidence knockout costs 4–10 log-odds on average, below DJ's blur drop of 13.9, and flips 25–50% of yes answers. Control sets cost under 1.5 and flip under 5% | Medium |
 | E2 | D under `answer` and `asserted` is at least 80% of D under `none` | Medium to high |
 | E2 | `visual`, `inferable`, `nonvisual` and `unrelated` each lower mean D by 5–20%, `unrelated` by at least as much as the photo's own captions | Medium |
@@ -580,13 +582,17 @@ Two notes for scoring version 1. The last two E6 rows assume D drops as text is 
 
 Round 3 has since reported behaviour that bears on the E3b and Q4 rows (items 9 and 10 of section 4). Those rows stay as drafted.
 
+Reference values corrected on 13 December, before any knockout run: the two E0 rows quoted DJ's all-items text-only means (−3.9 and +17.3). They now quote the means for the matched items (−3.36 / −4.00 and +17.39). The predicted ranges are unchanged.
+
 ### Version 3 (13 Dec, after round 3)
 
 | Exp. | Prediction | Confidence |
 |---|---|---|
-| E1 | Under `none`, mean `loss_evidence` on items with another X outside the boxes (`d1` is `yes`) is less than half its value on the other items | Medium |
+| E1 | Under `none`, within the 78 items DJ checked, mean `loss_evidence` on items with another X outside the boxes (`d1` is `yes`, 55 items) is less than half its value on items with none (`d1` is `no`, 14 items). The `no` group has only 14 items | Low |
 | E3b | `interaction` is between −3 and −1: C is larger when the evidence is blocked than when it is readable. That is the direction of DJ's blur ladder, where the push grew from 4.6 to about 6.5 | Medium |
 | E5b | With inpainted donors the patching effect at the evidence tokens is smaller than with blurred donors, as DJ's inpainting drop (11.2) is smaller than his blur drop (13.85) | Medium |
+
+The E1 row was reworded on 13 December, before any knockout run. It first compared `d1 = yes` with all other items at medium confidence. Most of those other items were never checked, because DJ's list holds only items that still said yes after the blur.
 
 ## 11. Insomnia notes (from DJ's `slurm/README.md` and job scripts)
 

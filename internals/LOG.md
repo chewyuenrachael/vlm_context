@@ -158,3 +158,28 @@ The 49 batches of 8 that hold the 120 parity keys, rebuilt from the row order of
 
 - `erase.jsonl` row order equals `make_jobs` order for its first 13,121 rows; the 2,664 `asserted` rows follow.
 - 49 batches took 75.6 s on the A6000.
+
+## 13 Dec. Decisions from Rach before R1
+
+| Item | Decision |
+|---|---|
+| Final report due | 20 Dec |
+| Text-only column of the section 4 table, and the same numbers in section 4 item 3, R1 step 7 and section 10 | Corrected reference values, not changed predictions. They are now the means over the 208 matched items and their 208 absent partners: `none` −3.36 / −4.00, `visual` −6.01 / −14.74, `inferable` −5.17 / −11.70, `nonvisual` −4.81 / −13.04, `unrelated` −11.55 / −13.08, `answer` +17.39. They were DJ's all-items means (−3.9 / −4.0, +17.3). No predicted range changed |
+| Version 3 prediction for E1 | Reworded: under `none`, within the 78 items DJ checked, mean `loss_evidence` on items with `d1` = `yes` (55 items) is less than half its value on items with `d1` = `no` (14 items). Confidence low |
+| Parity A | Recorded as failing the 0.5 limit for a known cause: one prompt per call against DJ's batches of 8. The batched replay (392 of 392 rows equal to DJ's) is the environment check. Batch size stays 1 |
+| Parity B | Measure the gap between the eager harness and the sdpa single-prompt scores and report it. No limit applied until Rach sets one |
+| Disk | No activation caches or hidden states on disk: they stay in GPU memory and are dropped after each item. Only the tables the brief names are written. Stop under 5 GB free on scratch |
+| Git | Push `rach/internals` to `origin` after each task |
+
+- `internals/BRIEF.md` was edited at 22:18 EST on 13 Dec, before the first R1 job (22:30) and before any attention edit was run.
+
+### Cache cleaning (job 14401986, `internals/slurm/02_clean_caches.sh`)
+
+| Step | Result |
+|---|---|
+| `conda clean -a` | nothing to remove (no unused tarballs, index caches, packages, temporary files or log files) |
+| `pip cache purge` | 0 files removed; the cache was empty |
+| `conda-pkgs` | 202 MB, hard-linked into the env |
+| Free space on the scratch fileset (`df` on `$VLMCTX_SCRATCH`, 15 TB shared) | 28 GB before, 28 GB after (29.8 GB by `shutil.disk_usage`) |
+| My scratch | 17 GB: `envs` 7.4 GB, `hf` 8.3 GB, `inpaint` 389 MB, `conda-pkgs` 202 MB, `data` 108 MB, `outputs` 91 MB |
+| Removed by hand | `$VLMCTX_SCRATCH/tmp/tf_src`, 405 MB of unpacked `transformers` wheels from R0 |
