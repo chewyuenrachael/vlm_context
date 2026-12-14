@@ -473,3 +473,10 @@ Changes made because of this:
 | `internals/scripts/r2_run.py` | a refused write stops the job with a message and leaves the last good table in place |
 
 Check on K-cap from the 12 saved items (a harness check, not a result): for 17 pairs of captions of one item with the same number of caption tokens, `ld_kc` differs by 0.0000. With the caption blocked, only its length reaches the answer.
+
+Queued at 00:36 so that the run restarts only when scratch has room:
+
+| Job | What | State at 00:36 |
+|---|---|---|
+| 14403158 | `internals/slurm/wait_for_scratch.sh`: reads the fileset quota every 2 minutes, exits 0 once 6,144 MiB is free (limit less used less in doubt) on three polls in a row, gives up after 11.5 h. Writes nothing to scratch | running; first poll 3 MiB |
+| 14403159 | `r2_run.py`, submitted with `--dependency=afterok:14403158 --kill-on-invalid-dep=yes` | pending. It resumes from the 12 saved items and checks free space before every write |
