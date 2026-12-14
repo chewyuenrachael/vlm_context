@@ -1,12 +1,12 @@
 """R2 analysis (brief R2 steps 3 to 13, with Rach's additions of 14 December).
 
-Reads knockout.parquet as internals/scripts/r2_run.py wrote it, adds the derived columns of 8.7,
+Reads internals/results/knockout.parquet as internals/scripts/r2_run.py wrote it, adds the derived columns of 8.7,
 support_all, veto_all and drop_h, DJ's scores and his eye-check flags, and writes the table back.
 It then prints every table as markdown (for LOG.md) and writes
 
   internals/report/knockout_summary.csv   every reported number: table, set, cond, group, measure, n, value, lo, hi
   fig_D_by_caption.png, fig_D_vs_textpred.png, fig_additivity.png, fig_support_veto.png
-                                          in $VLMCTX_SCRATCH/internals/figs/ and in internals/report/
+                                          in internals/report/ (harness.FIGS)
   internals/heads_split.json              the discovery and held-out items for R2b and R5
 
 Intervals: bootstrap over photos, 10,000 resamples, 95% percentile; differences are paired within item.
@@ -722,11 +722,9 @@ def done_when(df, partial):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--partial", action="store_true", help="run on an unfinished table; write only under scratch tmp")
+    ap.add_argument("--partial", action="store_true", help="test on an unfinished table; writes only to logs/r2_partial/")
     args = ap.parse_args()
-    print(f"free space on scratch: {H.free_gb():.1f} GB")
-    if not args.partial:      # the full run writes the table and the figures to scratch
-        H.require_free_space()
+    print(f"free space for results: {H.require_free_space():.1f} GB")
     stored = pd.read_parquet(TABLE)
     raw = stored[[c for c in stored.columns if c not in ADDED]]
     df = build(raw)
@@ -735,14 +733,14 @@ def main():
         n = df.groupby("item").size()
         pres_done = {i for i in n.index if i.endswith("_P") and n[i] == 7 and n.get(H.partner_id(i), 0) == 6}
         df = df[df.item.isin(pres_done | {H.partner_id(i) for i in pres_done})]
-        dirs = [REPO / "logs" / "r2_partial"]      # git-ignored, in home: a test writes nothing to scratch
+        dirs = [REPO / "logs" / "r2_partial"]      # git-ignored: a test leaves the report folder alone
     else:
         H.require_free_space()
         tmp = TABLE.with_name(TABLE.name + ".tmp")
         df.to_parquet(tmp, index=False)
         os.replace(tmp, TABLE)
         print(f"wrote {TABLE}: {len(df)} rows, {len(df.columns)} columns")
-        dirs = [H.FIGS, H.REPORT]
+        dirs = list(dict.fromkeys([H.FIGS, H.REPORT]))
 
     dfh = with_helpers(df)
     P, Ab = dfh[dfh.kind == "present"], dfh[dfh.kind == "absent"]
@@ -787,7 +785,7 @@ def main():
     target.parent.mkdir(parents=True, exist_ok=True)
     out.to_csv(target, index=False, float_format="%.4f")
     print(f"wrote {target}: {len(out)} rows")
-    print(f"free space on scratch: {H.free_gb():.1f} GB")
+    print(f"free space for results: {H.free_gb():.1f} GB")
 
     if not args.partial:
         assert len(split["discovery"]) + len(split["heldout"]) >= 2

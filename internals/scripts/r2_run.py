@@ -9,7 +9,7 @@ For each of the 208 matched present items under each of its seven captions:
                    which must equal the original image's ld_ko_all within 1e-3.
 For each absent partner under each caption it has: clean, K-full(all), and K-cap when there is a caption.
 
-Output: $VLMCTX_SCRATCH/internals/results/knockout.parquet, one row per item and caption, with the
+Output: internals/results/knockout.parquet (harness.RESULTS), one row per item and caption, with the
 pass columns only. internals/scripts/r2_analyze.py adds the derived columns, DJ's scores and flags.
 
 Resumable: the table is rewritten after every few items and a restart skips the items already in it.
@@ -139,7 +139,7 @@ def run_unit(h, it, partner, blur_all):
 
 
 def save(rows, path):
-    """Rewrite the table. Stops the job (Rach's rule) when scratch has under 5 GB free."""
+    """Rewrite the table. Stops the job (Rach's rule) when under 5 GB is free where the results go."""
     H.require_free_space()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -182,7 +182,7 @@ def main():
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--every", type=int, default=4, help="rewrite the table after this many items")
     args = ap.parse_args()
-    print(f"free space on scratch: {H.require_free_space():.1f} GB; output {args.out}")
+    print(f"free space for results: {H.require_free_space():.1f} GB; output {args.out}")
     torch.manual_seed(config.SEED)
 
     items = H.load_items()
@@ -224,7 +224,7 @@ def main():
     info = check_table(df, units)
     print("table:", info)
     print(df.groupby(["kind", "cond"], sort=False).size().to_string())
-    print(f"free space on scratch: {H.free_gb():.1f} GB")
+    print(f"free space for results: {H.free_gb():.1f} GB")
     print("R2 RUN OK")
 
 

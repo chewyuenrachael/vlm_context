@@ -480,3 +480,37 @@ Queued at 00:36 so that the run restarts only when scratch has room:
 |---|---|---|
 | 14403158 | `internals/slurm/wait_for_scratch.sh`: reads the fileset quota every 2 minutes, exits 0 once 6,144 MiB is free (limit less used less in doubt) on three polls in a row, gives up after 11.5 h. Writes nothing to scratch | running; first poll 3 MiB |
 | 14403159 | `r2_run.py`, submitted with `--dependency=afterok:14403158 --kill-on-invalid-dep=yes` | pending. It resumes from the 12 saved items and checks free space before every write |
+
+## 14 Dec. Decision from Rach: outputs move to home, scratch is read-only
+
+| Item | Decision | Done |
+|---|---|---|
+| Queued jobs | cancel 14403158 and 14403159 | cancelled at 01:24. The wait job ran 47 min 41 s; it read 3 MiB free at 00:36 and 13 MiB at 01:06 |
+| Results root | every table to `internals/results/`, every figure to `internals/report/`, in the repo in home; one variable for the root | `RESULTS_ROOT` in `internals/harness.py`; `RESULTS` and `FIGS` derive from it |
+| Scratch | read-only for this project: the env, the model cache and DJ's data are read from it, nothing is written | `internals/slurm/env.sh`: `HF_HUB_CACHE` is the model snapshot on scratch, `HF_HOME` is the job's folder on the node, `HF_HUB_OFFLINE=1`, `PYTHONDONTWRITEBYTECODE=1` |
+| Free-space check | on the home quota: stop before a write if under 5 GB is free. No scratch check for jobs that write only to home | `harness.free_gb()` takes the smaller of `df` and the user's home quota less what is used and in doubt |
+| Saved rows | copy the 156 rows, test a 2 MB write from a compute node, resubmit | copied, byte-identical (`cmp`); test passed on ins096; run resubmitted as job 14403449 |
+| Backup | commit each finished table once its task's Done-when checks pass and if it is under 10 MB. Partial checkpoints stay uncommitted | |
+| Packages | if a task needs a package the env lacks, stop and tell Rach | |
+| Figure | the layout of `fig_support_veto.png` for a negative veto is accepted | |
+| Folder sizes | list the folders directly under `/insomnia001/depts/edu/users/ryc2126/` by size, read only | job 14403450 |
+
+Brief section 7 rule 3 now states this, with the reason.
+
+Where a job writes, from `internals/scripts/check_writes.py` on a compute node (srun job 14403443, ins096, 01:27):
+
+| What | Where |
+|---|---|
+| tables | `~/vlm_context/internals/results` |
+| figures and summaries | `~/vlm_context/internals/report` |
+| Slurm logs | `~/vlm_context/logs` |
+| temporary files | `/local/slurm-job-<id>` on the node |
+| `HF_HOME` (assets, token path, xet, modules) | `/local/slurm-job-<id>/hf_home_<user>` on the node |
+| matplotlib config and cache | `~/.config/matplotlib`, `~/.cache/matplotlib` |
+| torch hub folder | `~/.cache/torch/hub` |
+| read only, on scratch | model cache `hf/hub`, conda env `envs/vlm`, `data`, `outputs/qwen3-vl-4b-instruct` |
+| `HF_HUB_OFFLINE`, `sys.dont_write_bytecode` | True, True |
+| home quota | 475 MiB used of 51,200 MiB, 1,117 MiB in doubt: 52.0 GB free against the 5 GB limit |
+| 2 MB file in `internals/results/` | written and deleted |
+| processor loaded from the cache with the Hub offline | yes |
+| `internals/results/knockout.parquet` read back | 156 rows, 24 items (12 present, 12 absent) |

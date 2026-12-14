@@ -39,9 +39,14 @@ ATTN_MODES = {  # name -> (argument of set_attn_implementation, (language model,
     "sdpa": ("sdpa", ("sdpa", "sdpa")),
 }
 MIN_FREE_GB = 5.0
-RESULTS = config.SCRATCH / "internals" / "results"
-FIGS = config.SCRATCH / "internals" / "figs"
+# Where this track writes. Since 14 December scratch is read-only for the project (Rach's decision,
+# LOG.md): the fileset was full, so every table goes to internals/results/ and every figure to
+# internals/report/, in the repo in home. The env, the model cache and DJ's data are still read from
+# scratch. To switch back, set RESULTS_ROOT = config.SCRATCH / "internals".
+RESULTS_ROOT = REPO / "internals"
+RESULTS = RESULTS_ROOT / "results"
 REPORT = REPO / "internals" / "report"
+FIGS = REPORT if RESULTS_ROOT == REPO / "internals" else RESULTS_ROOT / "figs"
 
 
 # ---------------------------------------------------------------- disk guard, items, DJ's files
@@ -49,41 +54,52 @@ REPORT = REPO / "internals" / "report"
 MMLSQUOTA = "/usr/lpp/mmfs/bin/mmlsquota"   # GPFS on Insomnia; the filesystem's device name is 'insomnia'
 
 
-def fileset_quota(path=None):
-    """Quota of the GPFS fileset that holds `path` (/insomnia001/depts/<fileset>/...), in MiB:
-    dict(blocks, limit, in_doubt), or None when it cannot be read. Quota that is 'in doubt' has been
-    handed to other nodes and cannot be written by this one."""
-    parts = Path(path or config.SCRATCH).resolve().parts
-    if len(parts) < 4 or parts[2] != "depts":
+def quota(path=None):
+    """The GPFS quota that applies to `path`, in MiB: dict(blocks, limit, in_doubt), or None when it
+    cannot be read. Under /insomnia001/home/<user> it is that user's quota on the home fileset; under
+    /insomnia001/depts/<fileset> it is the fileset's own quota. Quota that is 'in doubt' has been
+    handed out to other nodes and cannot be written here."""
+    parts = Path(path or RESULTS_ROOT).resolve().parts
+    if len(parts) < 4 or parts[1] != "insomnia001" or parts[2] not in ("home", "depts"):
         return None
+    home = parts[2] == "home"
     try:
-        out = subprocess.run([MMLSQUOTA, "-j", parts[3], "--block-size", "M", "insomnia"],
+        out = subprocess.run([MMLSQUOTA, "-u" if home else "-j", parts[3], "--block-size", "M", "insomnia"],
                              capture_output=True, text=True, timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     for line in out.splitlines():
         f = line.split()
-        if len(f) >= 6 and f[1] == "FILESET" and f[2].isdigit() and f[4].isdigit() and f[5].isdigit() and int(f[4]) > 0:
-            return dict(blocks=int(f[2]), limit=int(f[4]), in_doubt=int(f[5]))
+        if home and len(f) >= 7 and f[1] == "home" and f[2] == "USR":
+            f = f[3:7]
+        elif not home and len(f) >= 6 and f[1] == "FILESET":
+            f = f[2:6]
+        else:
+            continue
+        if all(v.isdigit() for v in (f[0], f[2], f[3])) and int(f[2]) > 0:
+            return dict(blocks=int(f[0]), limit=int(f[2]), in_doubt=int(f[3]))
     return None
 
 
 def free_gb(path=None):
-    """Free space on scratch in GB: what df reports, less the fileset quota that is in doubt.
-    On 14 December df showed 10.5 GB while every write failed with 'Disk quota exceeded':
-    10.2 GB of it was in doubt."""
-    g = shutil.disk_usage(path or config.SCRATCH).free / 1e9
-    q = fileset_quota(path)
+    """Free space in GB where this track writes (RESULTS_ROOT unless a path is given): what df reports,
+    and no more than the quota left once the part in doubt is counted as used. On 14 December df showed
+    10.5 GB on scratch while every write failed with 'Disk quota exceeded': 10.2 GB of it was in doubt."""
+    p = Path(path or RESULTS_ROOT)
+    while not p.exists():
+        p = p.parent
+    g = shutil.disk_usage(p).free / 1e9
+    q = quota(p)
     if q is not None:
         g = min(g, (q["limit"] - q["blocks"] - q["in_doubt"]) * 2**20 / 1e9)
     return g
 
 
 def require_free_space(min_gb=MIN_FREE_GB, path=None):
-    """Rach's rule: stop if the scratch filesystem has under 5 GB free."""
+    """Rach's rule, since 14 December on the home quota: stop before a write if under 5 GB is free there."""
     g = free_gb(path)
     if g < min_gb:
-        raise SystemExit(f"STOP: {g:.1f} GB free on {path or config.SCRATCH} (df less the quota in doubt), "
+        raise SystemExit(f"STOP: {g:.1f} GB free for {path or RESULTS_ROOT} (df, and the quota less what is in doubt), "
                          f"under the {min_gb:g} GB limit. Tell Rach.")
     return g
 
