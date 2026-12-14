@@ -36,6 +36,14 @@
   "dtype": "torch.bfloat16"
  },
  "has_set_attn_implementation": true,
+ "harness_attention": {
+  "added": "2026-12-13, R1",
+  "call": "scorer.model.set_attn_implementation({'text_config': 'eager', 'vision_config': 'sdpa'})",
+  "language_model": "eager",
+  "vision_tower": "sdpa",
+  "mask_in_hook": "torch.bfloat16, shape (1, 1, S, S), 0 or torch.finfo(torch.bfloat16).min",
+  "returned_weights_dtype": "torch.bfloat16 (softmax computed in float32, then cast)"
+ },
  "token_ids": {
   "image_token_id": 151655,
   "vision_start_token_id": 151652,

@@ -1,17 +1,19 @@
 #!/bin/bash
 #SBATCH --job-name=vi-gpu
 #SBATCH --account=edu
-#SBATCH --partition=short,burst
+#SBATCH --partition=short
 #SBATCH --requeue
 #SBATCH --time=02:00:00
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:A6000:1
 #SBATCH --output=logs/%x-%j.out
 #SBATCH --error=logs/%x-%j.err
 # Copy of slurm/gpu_py.sh (DJ) that sources internals/slurm/env.sh (Rach's scratch).
 # Run one GPU Python script from the repo root:
-#   sbatch [--gres=gpu:A6000:1] internals/slurm/gpu_py.sh internals/scripts/x.py args
+#   sbatch internals/slurm/gpu_py.sh internals/scripts/x.py args
+# The card is pinned to the A6000, the one DJ used and the one Parity A and B were measured on,
+# so every harness number comes from the same hardware. A6000 nodes are in partition short.
 # Scripts must be resumable (burst jobs can be requeued).
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
