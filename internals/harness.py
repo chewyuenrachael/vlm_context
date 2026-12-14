@@ -166,6 +166,16 @@ def control_sets(item, rows, cols):
             c = make(f":c{n}")
         out[name] = c
     out["n_valid_controls"] = sum(out[c]["valid"] for c in ("ctrl1", "ctrl2", "ctrl3"))
+    # why an item has no valid control set (Rach, 14 December): it stays out of D, every pass still runs
+    box_sum = sum(max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1]) for b in item["boxes"])
+    if out["n_valid_controls"]:
+        out["ctrl_status"] = "ok"
+    elif out["box_area"] > 0.5:
+        out["ctrl_status"] = "big_box"            # the boxes cover over half the image
+    elif box_sum > 1.05 * out["box_area"]:
+        out["ctrl_status"] = "overlapping_boxes"  # the boxes overlap each other, so same-size controls are too large
+    else:
+        out["ctrl_status"] = "other"
     return out
 
 

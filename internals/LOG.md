@@ -406,3 +406,30 @@ E0 rows of the predictions (brief section 10), predicted against measured:
 | Version 1, B1: correlation of no-image LD with text predictability from all-image knockout | above 0.8 | Pearson 0.754 and 0.735 under `none`, 0.869 under `answer`, 0.856 under `asserted`; the other captions are R2's |
 
 Free space on scratch after R1: 29.1 GB. R1 wrote 12 overlay JPEGs (1.8 MB) to scratch and nothing else.
+
+## 14 Dec. Decisions from Rach before R2
+
+R1 accepted.
+
+| Item | Decision |
+|---|---|
+| Unit test 2 | Row sums are checked on the float32 weights. The weights that `self_attn` returns, and that the model multiplies the values by, are that softmax cast to bf16; their rows are off by up to 3.3e-3 with or without an edit (rounding bound 2^-8 = 3.9e-3) |
+| Parity B | Recorded as a measured kernel gap, eager against `sdpa` in bf16: median 0.1528, largest 0.5763 over 120 keys. No limit |
+| Attention | Eager in the language model only, vision tower on `sdpa`, as DJ ran it. Brief 8.1 changed to say so. Every clean baseline in R2 comes from this harness |
+| Control sets | Rule kept. The 46 items with no valid control set stay out of D. New column `ctrl_status`: `ok`, `big_box`, `overlapping_boxes`, `other`. Every pass still runs on them. E1 and E2 are reported two ways: D on items with a valid control set, and `loss_evidence` on all 208 |
+| Predictions | Versions 1 to 3 frozen as they stood in the brief. Version 4 added. `internals/predictions.md` committed and pushed as `494991a` at 00:06 EST on 14 Dec, before any R2 pass |
+| R2, added passes | On DJ's blurred image (`perturb.blur_boxes(img, it["boxes"])`), for each matched present item and caption: `ld_blur` (no edit), `ld_blur_ko_evidence` (K-full on the evidence tokens), `ld_blur_ko_allbut` (K-full on every image token outside the evidence set). On 5 items, K-full(all) on the blurred image must equal `ld_ko_all` within 1e-3 |
+| R2, added columns | `support_all = ld_clean − ld_ko_all`, `veto_all = ld_ko_all − ld_blur`, `drop_h = ld_clean − ld_blur` |
+| R2, added report | Per caption with intervals, on all matched items and on the primary set: mean `support_all`, `veto_all` and `drop_h` beside DJ's drop. Two 2 × 2 tables of means, original image and blurred image: box readable or blocked by rest readable or blocked. Figure `fig_support_veto.png` |
+| R2, gates | Stop only if D's interval under `none` includes 0. The ratios of mean `loss_evidence` to mean `support_all` and to mean `dj_drop` are reported and not gated |
+| R2, sets | Item and photo counts printed after each filter. If the primary present set has fewer than 50 photos: one item per photo from all of them, split in half into discovery and held-out |
+| R2, running | Resumable Slurm jobs. Free scratch stays above 5 GB |
+
+`ctrl_status`, as coded in `internals/harness.py` (the counts of R1: 162, 32, 7, 7):
+
+| Value | Rule |
+|---|---|
+| `ok` | at least one valid control set |
+| `big_box` | none valid, and `box_area` above 0.5 |
+| `overlapping_boxes` | none valid, `box_area` at most 0.5, and the boxes' summed area above 1.05 times the area of their union |
+| `other` | none valid, and neither of the above |

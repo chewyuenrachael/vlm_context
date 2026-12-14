@@ -253,11 +253,13 @@ from vlm_context import config, data, perturb
 from vlm_context.model import YesNoScorer
 
 scorer = YesNoScorer()                       # DJ's loader: bf16, processor defaults
-scorer.model.set_attn_implementation("eager")
+scorer.model.set_attn_implementation({"text_config": "eager", "vision_config": "sdpa"})
 core = scorer.model.model                    # Qwen3VLModel
 lm = core.language_model                     # Qwen3VLTextModel
 layers = lm.layers                           # each decoder layer has .self_attn
 ```
+
+- Eager attention is set in the language model only. The vision tower stays on `sdpa`, as DJ ran it. The string form, `set_attn_implementation("eager")`, switches the vision tower as well and is not used. Every clean baseline comes from this harness. Changed on 14 December, after Parity B measured the gap between eager and `sdpa` in bf16 (`LOG.md`); that gap is recorded with no limit.
 
 - If `set_attn_implementation` is missing, or the mask seen in the hook is not a float 4D tensor (unit test 1), load the model yourself with `attn_implementation="eager"`, mirroring `YesNoScorer.__init__` line for line.
 - Read the layer and head counts from `lm.config` (`num_hidden_layers`, `num_attention_heads`). 36 × 32 is expected for the 4B model but unconfirmed.
