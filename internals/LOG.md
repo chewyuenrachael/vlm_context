@@ -197,6 +197,8 @@ The 49 batches of 8 that hold the 120 parity keys, rebuilt from the row order of
 | 14402280 | `internals/tests/test_harness.py`, check 11 replaced, check 12 added | completed, all pass | 00:47 | ins091 |
 | 14402281 | `internals/scripts/r1_layout.py`, with the reasons for invalid control sets | completed | 01:22 | ins069 |
 | 14402282 | `internals/scripts/r1_e0.py`, first summary | completed, Done-when met | 07:13 | ins091 |
+| 14402344 | `internals/tests/test_harness.py`, final: score printing removed, check 13 added | completed, all pass | 00:57 | ins091 |
+| 14402345 | `internals/scripts/r1_e0.py`, final summary; every score summary shared with job 14402282 is equal to 4 decimals (timing aside) | completed, Done-when met | 07:16 | ins091 |
 
 ### Harness (`internals/harness.py`)
 
@@ -211,7 +213,7 @@ The 49 batches of 8 that hold the 120 parity keys, rebuilt from the row order of
 | Patches | forward pre-hook on each decoder layer; donor's layer inputs held on the GPU, 36 tensors of `(positions, 2560)` in bf16 |
 | Written to disk by the harness | nothing |
 
-### Unit tests (`internals/tests/test_harness.py`, job 14402280; six parity items, grids 26 × 32, 32 × 26, 25 × 32, 32 × 24)
+### Unit tests (`internals/tests/test_harness.py`, jobs 14402280 and 14402344, same values; six parity items, grids 26 × 32, 32 × 26, 25 × 32, 32 × 24)
 
 | Test | Result | Largest value over the items |
 |---|---|---|
@@ -232,7 +234,7 @@ The 49 batches of 8 that hold the 120 parity keys, rebuilt from the row order of
 | 10, extra. The clean pass equals `YesNoScorer.score` on the same model | pass, 6 of 6 | equal to 4 decimals |
 | 11, extra. Pixels changed by DJ's blur: no token outside the boxes (4-pixel margin), at least 90% of E's tokens changed | pass, 6 of 6 | 0 tokens outside; share of E changed 1.000 |
 | 12, extra. `value = log(0.25)` gives `alpha * w / (1 - (1 - alpha) * mass)` in layer 0 | pass, 6 of 6 | error 3.3e-7; rows of other sources unchanged |
-| 13, extra. K-full, K-direct and K-cap run on every target set | added after job 14402280; see the final run below | |
+| 13, extra. K-full, K-direct and K-cap run on every target set and give a finite score | pass, 6 of 6 (job 14402344) | scores not printed |
 
 - Check 11 as first written (job 14402223): AUROC above 0.75 for the change in the vision tower's output under the blur, as a classifier of membership in E. Values: 0.669, 0.909, 0.973, 0.963, 0.704, 0.991. The two under 0.75 are the items whose boxes cover 58% and 76% of the image.
 - Mean change of the vision tower's output outside E, as a share of the mean change inside E, same six items: 0.75, 0.42, 0.20, 0.35, 0.74, 0.14.
@@ -284,6 +286,14 @@ The 49 batches of 8 that hold the 120 parity keys, rebuilt from the row order of
 
 Overlays: 12 random matched items, seed 0, in `$VLMCTX_SCRATCH/internals/figs/overlays/` (1.8 MB) and on one sheet, `internals/report/box_overlays.jpg`.
 
+| Eye check of the overlays, before E0 | Value |
+|---|---|
+| Looked at | the sheet of 12, and the single overlays of `2017866370_A2_P` and `2017871871_A4_P` |
+| Items whose chosen cells fill the drawn boxes | 12 of 12 |
+| Cell choice recomputed by hand | `2017871871_A4_P`, box `[0.37, 0.11, 0.49, 0.15]` on a 25 × 32 grid: row 3, columns 12 to 15, shares 0.75, 0.75, 0.75, 0.51; 4 cells, as drawn |
+| Items of the 12 with no valid control set | 3: `2017868126_A0_P` (two boxes, one inside the other; control area 1.6 times the union), `2017692068_A0_P` (`box_area` 0.76), `2017800133_A1_P` (`box_area` 0.85) |
+| Items of the 12 with `ctrl1` invalid and `ctrl2`, `ctrl3` valid | 3: `2017871778_A1_P`, `2017877283_A0_P`, `2017866370_A2_P` |
+
 ### Parity B (`internals/scripts/r1_parity_harness.py`, job 14402224; `internals/report/parity_harness.csv`, 120 rows)
 
 The 120 parity keys through the harness with no edit. Absolute difference in log-odds; signed difference = first minus second. No limit applied (decision above).
@@ -321,11 +331,78 @@ The 120 parity keys through the harness with no edit. Absolute difference in log
 
 | Measurement | Passes per second |
 |---|---|
-| 100 passes with K-full(evidence), 20 parity items under `none`, inputs built beforehand | 4.95 |
-| The same with the vision tower's output reused | 6.77 |
-| 100 clean passes | 5.07 |
-| E0, 1,644 passes with input building | 4.58 |
+| 100 passes with K-full(evidence), 20 parity items under `none`, inputs built beforehand | 4.90 (4.95 in job 14402282) |
+| The same with the vision tower's output reused | 6.72 (6.77) |
+| 100 clean passes | 5.02 (5.07) |
+| E0, 1,644 passes with input building | 4.67 (4.58) |
 | Parity B, 120 clean passes: `sdpa`, eager harness, eager everywhere | 6.39, 4.94, 2.71 |
 
-- Building one input (open the photo, run the processor): 0.039 s. Mean sequence length of the timed prompts: 849.
-- R2's 21,000 passes at 4.95 per second: 71 minutes.
+- Building one input (open the photo, run the processor): 0.04 s. Mean sequence length of the timed prompts: 849.
+- R2's 21,000 passes at 4.90 per second: 71 minutes. At 6.72 per second: 52 minutes.
+
+### E0 (`internals/scripts/r1_e0.py`, job 14402345; `internals/report/e0.json`)
+
+208 matched present items under `none`, `answer` and `asserted`; 198 absent partners under `none` (10 left out, `c1` = `present`; of the 198, `c1` is `absent` for 25, `ambiguous` for 28, unchecked for 145); 78 photos; 1,644 passes. K-full(all): no position after the image can read an image token, in any layer or head. Brackets are 95% intervals, bootstrap over photos, 10,000 resamples, seed 0.
+
+| Balanced accuracy under `none` | Value | Yes rate, present | No rate, absent |
+|---|---|---|---|
+| Harness, clean | 0.858 [0.825, 0.890] | 0.817 | 0.899 |
+| Harness, K-full(all) | 0.545 [0.500, 0.587] | 0.433 | 0.657 |
+| DJ, original image | 0.858 [0.825, 0.890] | 0.822 | 0.894 |
+| DJ, text only | 0.542 [0.516, 0.569] | 0.130 | 0.955 |
+| DJ, blank grey image | 0.502 [0.495, 0.511] | 0.010 | 0.995 |
+| Harness, clean, without the 28 `ambiguous` partners | 0.900 [0.871, 0.926] | 0.817 | 0.982 |
+| Harness, K-full(all), without the 28 `ambiguous` partners | 0.561 [0.515, 0.603] | 0.433 | 0.688 |
+
+Done when, knocked-out balanced accuracy under `none` between 0.40 and 0.60: 0.545, met.
+
+Mean log-odds. `loss_all` = `ld_clean` − `ld_ko_all`, same item. DJ's columns are his scores for the same items.
+
+| Cell | n | `ld_clean` | `ld_ko_all` | `loss_all` | DJ, text only | `ld_ko_all` − DJ text only | DJ, blank grey image |
+|---|---|---|---|---|---|---|---|
+| `none`, present | 208 | +8.79 | −0.51 [−0.76, −0.28] | +9.30 [7.96, 10.71] | −3.36 | +2.85 [2.58, 3.12] | −12.86 |
+| `none`, absent | 198 | −13.79 | −1.22 [−1.58, −0.87] | −12.57 [−13.69, −11.43] | −4.10 | +2.88 [2.63, 3.12] | −13.66 |
+| `none`, pooled | 406 | −2.22 | −0.86 [−1.08, −0.65] | −1.37 [−2.24, −0.48] | −3.72 | +2.87 [2.69, 3.04] | −13.25 |
+| `answer`, present | 208 | +13.86 | +11.97 [11.26, 12.66] | +1.89 [0.74, 3.11] | +17.39 | −5.43 [−5.90, −4.96] | not run by DJ |
+| `asserted`, present | 208 | +13.52 | +10.83 [10.36, 11.29] | +2.69 [1.54, 3.88] | +18.06 | −7.23 [−7.55, −6.91] | −8.98 |
+
+| Correlation of `ld_ko_all` with DJ's text-only score, per item | Spearman | Pearson |
+|---|---|---|
+| `none`, present | 0.747 [0.671, 0.807] | 0.754 [0.685, 0.812] |
+| `none`, absent | 0.670 [0.569, 0.754] | 0.735 [0.639, 0.804] |
+| `none`, pooled | 0.717 [0.664, 0.762] | 0.746 [0.703, 0.782] |
+| `answer`, present | 0.854 [0.806, 0.888] | 0.869 [0.834, 0.897] |
+| `asserted`, present | 0.818 [0.766, 0.859] | 0.856 [0.818, 0.887] |
+
+| Items answering yes | Clean | K-full(all) | Yes to no | No to yes | DJ, text only | DJ, blank grey image |
+|---|---|---|---|---|---|---|
+| `none`, present | 170 of 208 (0.817) | 90 of 208 (0.433) | 86 | 6 | 27 of 208 (0.130) | 2 of 208 (0.010) |
+| `none`, absent | 20 of 198 (0.101) | 68 of 198 (0.343) | 7 | 55 | 9 of 198 (0.045) | 1 of 198 (0.005) |
+| `answer`, present | 194 of 208 (0.933) | 205 of 208 (0.986) | 2 | 13 | 204 of 208 (0.981) | not run by DJ |
+| `asserted`, present | 193 of 208 (0.928) | 207 of 208 (0.995) | 1 | 15 | 208 of 208 (1.000) | 10 of 208 (0.048) |
+
+Q4. The caption's push: the score under the caption minus the score under `none`, same item, 208 present items.
+
+| Image | `answer` | `asserted` |
+|---|---|---|
+| Knocked out, K-full(all) | +12.48 [11.85, 13.10] | +11.35 [10.96, 11.72] |
+| Readable, harness | +5.06 [4.44, 5.70] | +4.73 [4.26, 5.23] |
+| Readable, DJ's original-image scores | +5.00 [4.39, 5.64] | +4.68 [4.21, 5.19] |
+| None in the prompt, DJ's text-only scores | +20.75 [19.96, 21.52] | +21.43 [21.01, 21.83] |
+| Blank grey image, DJ's scores | not run by DJ | +3.88 [3.58, 4.19] |
+
+- Top token not yes or no: 0 of 822 knocked-out runs, 0 of 822 clean runs. Top tokens of the knocked-out runs: `yes` 570, `no` 252.
+
+E0 rows of the predictions (brief section 10), predicted against measured:
+
+| Row | Predicted | Measured |
+|---|---|---|
+| Version 1, E0: balanced accuracy, all-image knockout, no caption | near 50% | 54.5% [50.0, 58.7] |
+| Version 1, E0: cost of the same knockout under an answer-stating caption | almost nothing | `loss_all` +1.89 [0.74, 3.11] under `answer`, +2.69 [1.54, 3.88] under `asserted`; items answering yes 194 to 205 and 193 to 207 of 208 |
+| Version 2, E0: balanced accuracy | 45 to 55% | 54.5% [50.0, 58.7] |
+| Version 2, E0: mean LD against DJ's text-only mean, same items | within 2 | +2.85 [2.58, 3.12] present, +2.88 [2.63, 3.12] absent |
+| Version 2, E0 and Q4: mean `ld_ko_all` under `answer`, present items | at least +12; below +8 would mean the image's presence alone discounts the caption | +11.97 [11.26, 12.66] |
+| Version 2, validation: Spearman of `ld_ko_all` with DJ's text-only score under `none` | above 0.7 | 0.747 [0.671, 0.807] present, 0.670 [0.569, 0.754] absent |
+| Version 1, B1: correlation of no-image LD with text predictability from all-image knockout | above 0.8 | Pearson 0.754 and 0.735 under `none`, 0.869 under `answer`, 0.856 under `asserted`; the other captions are R2's |
+
+Free space on scratch after R1: 29.1 GB. R1 wrote 12 overlay JPEGs (1.8 MB) to scratch and nothing else.
