@@ -82,3 +82,41 @@ Terms used in version 4:
 - The whole-image loss is `loss_all = ld_clean - ld_ko_all`. E0 measured its mean on the 208 matched present items: 1.89 under `answer` and 2.69 under `asserted`.
 - `ld_blur_ko_evidence` is the score on DJ's blurred image (`perturb.blur_boxes`) with K-full on the evidence tokens, so only the rest of the scene is readable.
 - `ld_blur_ko_allbut` is the score on the same blurred image with K-full on every image token outside the evidence set, so only the blurred patch is readable.
+
+### Version 5 (16 Dec, after R2; before any V1 job except the unit tests)
+
+Section 12 of `internals/V1_BRIEF.md`, unchanged. The claims C1 to C5 that the P rows test are in section 2 of that file, committed with this one. What was known when this was committed: all of R2 on the FSA photos (`internals/LOG.md`), and no score of any model on a COCO image.
+
+COCO, Qwen3-VL-4B, set `main` unless said.
+
+- P1. Under `none`, a control block flips at most 3% of answers and |mean C| is at most 0.5.
+- P2. Under `none`, D is at least 3.0 with an interval above 0, and the region block flips at least 10%.
+- P3. D under `asserted` and under `human_names` is each at least 0.70 of D under `none` (ratio of means, lower end at least 0.55).
+- P4. Under `asserted`, the region block flips at least 2 points more answers than the whole-image block, interval above 0.
+- P5. push(`asserted`) with nothing visible is at least 1.5 times push with all visible. The pushes with region only and with rest only each lie between 0.65 and 1.6 times the all-visible push.
+- P6. Under `asserted`, present items: yes rate at least 90% with attention blocked and with no image in the prompt, at most 25% with the grey image. The image effect against grey exceeds the effect against blocked attention by at least 10.
+- P7. With the image visible, push(`asserted`) for present and for absent items differ by at most 2.0.
+- P8. Absent items of kind `far`, `asserted`: at most 10% yes with the image, at least 80% with attention blocked.
+
+Guesses for the exploratory items, scored as right or wrong but not claims:
+
+- E1. push(`mention`) lies between 0 and half of push(`asserted`); push(`negated`) is at most -3 on present items.
+- E3. At k = 16 the push of `asserted` is at most 0.6 of the push with nothing visible.
+- E4. The last position's attention share on image tokens falls by at least 20% (relative) from `none` to `asserted`.
+- E5. `ld_patch_ev` carries 40% to 80% of the blur drop and `ld_patch_comp` at least 15%.
+- E6. Under `asserted`, the noising swap at `relay` carries at least 30% of the blur drop, and more than under `mention`.
+- E7. The 8B meets P1 to P8.
+
+Scoring notes. Added by Claude on 16 December, in the same commit, for points the rows leave open. They change no number in the rows.
+
+- Met: every part of the row holds. The value satisfies each bound, and so does the interval where the row names one.
+- Absent items have no `main` of their own. In a `main` table they are the absent items on the same images as the present items in `main`. P7 uses that pairing. P8 uses every absent item of kind `far`, and the ones paired with `main` are reported beside it.
+- A control flip is, per item, the share of its valid control sets whose block turns a yes into a no, as in R2. P1 uses the mean over items.
+- Every ratio is a ratio of means over the same items. Under `human_names` both D's are taken over the items that have that caption.
+- P4: both flips are among items with `ld_clean`(`asserted`) > 0, and the difference is paired within item.
+- P7: the absolute difference between the two mean pushes.
+- E1 uses the push with all tokens visible. E3 averages seeds 0 and 1. E3 to E6 use the items of S400 that are in `main`.
+- E4: head-mean attention from the last position, summed over image tokens, then averaged over layers.
+- E5 is scored under `none`. The other captions are reported.
+- E7 is scored row by row.
+- Tags in `V1_RESULTS.md`: C1 is CONFIRMED if P1, P2 and P3 are met, C2 if P4, C3 if P5, C4 if P6, C5 if P7 and P8 are met, on COCO with the 4B model. Otherwise NOT CONFIRMED. Everything else is EXPLORATORY.

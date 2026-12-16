@@ -1184,3 +1184,34 @@ Inside the three large folders (job 14403714, 02:55, read only):
 |---|---|---|---|---|
 | `edu` fileset (all users of the department) | 15,718,155 | 15,728,640 | 10,478 | 7 MiB |
 | home, user quota | 479 | 51,200 | 1,569 | 49,152 MiB (51.5 GB) |
+
+## 16 Dec. V1 Stage 0: preflight and freeze
+
+`internals/V1_BRIEF.md` replaces tasks R2b to R6 of `internals/BRIEF.md`.
+
+| Item | Value |
+|---|---|
+| Branch and HEAD before this commit | `rach/internals`, `97ec996`, working tree clean |
+| Unit tests | job 14451267, `internals/tests/test_harness.py`, RTX A6000 (ins089), 2 min 26 s: all 17 tests pass, 100 of 100 checks |
+| GPU queue | that job waited 55 min for a card (submitted 23:15, started 00:10) |
+| Home quota | 1,086 MiB used of 51,200 MiB, 1,729 MiB in doubt: 50.7 GB free. Limit for V1: 8 GB |
+| Predictions | version 5 in `internals/predictions.md`, with scoring notes |
+| GPU hours used by V1 so far | 0.04 of 16 |
+
+Reachable from a compute node (srun job 14457293, ins075):
+
+| What | Result |
+|---|---|
+| `images.cocodataset.org` | yes: `val2017.zip` 815,585,330 bytes, `annotations_trainval2017.zip` 252,907,541 bytes |
+| CHAIR synonym list (`LisaAnne/Hallucination`, `data/synonyms.txt`) | yes: 80 lines |
+| DJ's `dark_visual_knowledge/configs/run.json` | yes, in `djpaul-dev/vlm_context` on `main`: Qwen3-VL-8B at `0c351dd01ed87e9c1b53cbc748cba10e6187ff3b`, which is also the current revision |
+| DJ's 8B scores | not in R0's download (it took the 4B folder only). On his Hugging Face dataset at the commit R0 used: `erase.shard0.jsonl`, `erase.shard1.jsonl`, `textonly.jsonl`, 9.0 MB |
+
+Deviations from the brief, decided before any V1 job:
+
+| Point | What is done | Reason |
+|---|---|---|
+| Name of the COCO category `skis` | `pair of skis` | `data._np("skis")` reads it as singular, so `data.question` gives "Is there a skis in this image?" |
+| 8B parity (Stage 6 step 4) | DJ's three 8B score files are downloaded to `~/vlm_context_data/dj` | the parity stop would otherwise be skipped |
+| Numbered checks of Stage 3 | run as one job on the first 20 present items; the four shards start only if it passes | a failed check then costs minutes, not four shards |
+| Donor states in Stage 4b | once per donor as written if the states under `none` and `asserted` are equal; otherwise captured once per caption | states are bf16, where one step at 1.0 is 0.0078, so "within 1e-3" can only mean equal |
