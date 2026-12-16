@@ -1267,3 +1267,44 @@ Deviations from the brief:
 | `human_silent`, `other_image`, absent objects | need a caption with no phrase of the first two kinds, so stricter than "does not name X" | a caption about a skier is not silent on skis |
 | `cooccur` | a same-supercategory candidate that never shares an image with X in val2017 does not count as one (89 of 2,839 images) | otherwise the "most often together" rule returns a pair that is never together |
 | Two FSA negations | "two barns" and "two ships" give "There are no barns." and "There are no ships." | "There are no two barns." means something else |
+
+## 16 Dec. V1 Stages 3 to 6: checks before the runs
+
+| Job | What | Result |
+|---|---|---|
+| 14459031 (CPU) | the worker, the run scripts and the merges on one image per data set in float32; the locks with three processes | finished in 5 min 4 s; nothing of it is kept |
+| 14457621 | `v1_checks.py`, 9 min 38 s: unit tests, numbered checks of Stage 3, checks of Stage 4 | `ALL V1 CHECKS PASS` |
+| 14459433, first 4 min | the 8B: unit tests, parity with DJ's scores | `ALL UNIT TESTS PASS`, `8B PARITY OK` |
+| 14457298 | `internals/slurm/04_download_8b.sh`, 52 min 20 s (CPU) | `Qwen/Qwen3-VL-8B-Instruct` at `0c351dd01ed87e9c1b53cbc748cba10e6187ff3b`, the revision DJ pinned |
+
+Unit tests: 16 of 16 pass on the six test items, with the 4B and with the 8B. Tests 14 to 16 are new: the relay block and the direct block together equal the full block; the sets grown by one cell equal a dilation computed another way; swapping the text positions before the image changes nothing, swapping every position gives the donor's score.
+
+Numbered checks of section 8, 4B, first 20 present items:
+
+| Check | Comparisons | Largest gap | Limit |
+|---|---|---|---|
+| 1. Clean score, vision output reused against not reused | 128 | 0 | 1e-4 |
+| 1b. Blurred, grey-filled and blank grey image: their vision output in the original's prompt, against no reuse | 384 | 0 | 1e-4 |
+| 2. Every image token blocked: blurred and blank grey image against the original | 256 | 0 | 1e-3 |
+| 3. Block with an empty target set, against clean | 128 | 0 | exact |
+| 4. Top token is yes or no, clean rows | 248 | 100% | at least 99% |
+| 5. Relay block and direct block together, against the full block on E | 128 | 0 | exact |
+| Section 9: `ld_patch_all` against `ld_blur` (20 images of S400) | 53 | 0 | 1e-3 |
+| Section 9: positions before the image swapped, against the recipient's own score | 73 | 0 | 1e-3 |
+
+8B parity, 50 FSA present items, clean pass, against DJ's published scores:
+
+| Caption | Rows | Median gap | 90th percentile | Largest | Same sign | Mean here, DJ |
+|---|---|---|---|---|---|---|
+| `none` | 50 | 0.209 | 0.545 | 0.934 | 100% | +8.77, +8.81 |
+| `asserted` | 50 | 0.144 | 0.553 | 1.004 | 100% | +16.11, +16.03 |
+| both (limits: median 0.3, sign 97%) | 100 | 0.185 | 0.552 | 1.004 | 100% | +12.44, +12.42 |
+
+Deviations from the brief:
+
+| Point | What is done | Reason |
+|---|---|---|
+| Shards | no fixed shards. `v1_worker.py` cuts the work into pieces of 20 images (FSA: 8), and any number of jobs take the next open piece. A failed test or check stops every job of that model | the A6000 queue is long and irregular; a job that is stopped loses a few minutes |
+| 4b, donor states | captured under each caption, not once per donor: 4 more passes per item | the states at the image positions do not depend on the caption, but in bf16 the rounding does: between `none` and `asserted` 76% to 81% of the entries differ on the five test items, by at most 160 on states of up to 7,500. In float32 (CPU, one item) the largest difference is 0.005. With the same caption, `ld_patch_all` equals `ld_blur` exactly |
+| Checks of section 9 | run on every item, not on the first 20 | they cost nothing |
+| Stage 6 | its jobs run beside those of Stages 3 to 5 | the model was there and cards were free |

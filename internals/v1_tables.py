@@ -277,6 +277,8 @@ def fmt(r, nd=2):
         return "n/a"
     if r.unit == "share":
         return f"{100 * r.value:.1f}% [{100 * r.lo:.1f}, {100 * r.hi:.1f}]"
+    if r.unit == "share of attention":
+        return f"{100 * r.value:.2f}% [{100 * r.lo:.2f}, {100 * r.hi:.2f}]"
     if r.unit == "ratio":
         return f"{r.value:.2f} [{r.lo:.2f}, {r.hi:.2f}]"
     return f"{r.value:+.{nd}f} [{r.lo:+.{nd}f}, {r.hi:+.{nd}f}]"

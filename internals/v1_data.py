@@ -52,6 +52,17 @@ def mention(x):
     return f"The question is about {data._np(x)[2]}."
 
 
+def one_copy(df, keys, scores, tol=1e-3):
+    """Part files may hold a row twice, from two jobs. Both must give the same scores; one is kept."""
+    twice = df[df.duplicated(keys, keep=False)]
+    if len(twice):
+        g = twice.groupby(keys)[scores]
+        gap = float((g.max() - g.min()).max().max())
+        print(f"{len(twice)} rows are in two part files; largest difference between the copies: {gap:.2e}")
+        assert gap <= tol, "CHECK FAILED: the same pass gave two scores in two jobs"
+    return df.drop_duplicates(keys)
+
+
 def item_key(it):
     """A short hash of what the model is asked about an item. Every result row carries it, so that rows made from
     another version of the item list are noticed and not mixed in."""

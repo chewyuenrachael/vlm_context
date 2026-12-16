@@ -2,8 +2,9 @@
 
     sbatch internals/slurm/gpu_py.sh internals/tests/test_harness.py
 
-Tests 1 to 8 are the brief's. Tests 9 to 13 are extra checks of the harness itself. One line per
-test and item, then a summary; ends by asserting that every test passed. Writes nothing to disk.
+Tests 1 to 8 are the brief's. Tests 9 to 13 are extra checks of the harness itself, and 14 to 16 cover what
+V1 added (k_relay, the grown sets, swapping text positions). One line per test and item, then a summary;
+ends by asserting that every test passed. Writes nothing to disk.
 
 Test 2 as the brief words it reads the weights that self_attn returns. Those are bf16: the model
 computes the softmax in float32 and casts the result to bf16 before it uses or returns it. So:
@@ -140,7 +141,7 @@ def show_positions(h, it, img):
 
 @torch.inference_mode()
 def main():
-    print(f"free space on scratch: {H.require_free_space():.1f} GB")
+    print(f"free space in home: {H.require_free_space():.1f} GB")
     items = H.load_items()
     by_id = {it["id"]: it for it in items}
     ids = (REPO / "internals" / "parity_items.txt").read_text().split()
@@ -312,6 +313,45 @@ def main():
         ok &= math.isfinite(h.run(inputs_a, edits=[H.k_cap(pos_a)])["ld"]) and math.isfinite(ko_a["ld"])
         record("13 K-full, K-direct and K-cap run on every target set", tid, ok, f"target sets: {ran}")
 
+        # 14 (V1): the relay block and the direct block split the full block: no source in both, together the same scores
+        split_ok, gaps = True, []
+        for inp, p, t in ((inputs, pos, tg), (inputs_a, pos_a, tg_a)):
+            a, b, full = (set(H.k_relay(p, t["evidence"])["sources"].tolist()), set(H.k_direct(p, t["evidence"])["sources"].tolist()),
+                          set(H.k_full(p, t["evidence"])["sources"].tolist()))
+            split_ok &= not (a & b) and (a | b) == full and a == {p["vision_end"]} | set(p["caption_pos"].tolist())
+            both = h.run(inp, edits=[H.k_relay(p, t["evidence"]), H.k_direct(p, t["evidence"])])["ld"]
+            gaps.append(abs(both - h.run(inp, edits=[H.k_full(p, t["evidence"])])["ld"]))
+        record("14 K-relay and K-direct together equal K-full, no shared source", tid, split_ok and max(gaps) == 0, f"gaps, none and answer: {gaps}")
+
+        # 15 (V1): the grown sets, against a dilation computed another way
+        ring = H.ring_sets(sets, pos["rows"], pos["cols"])
+
+        def dilate(toks):
+            m = np.zeros((pos["rows"] + 2, pos["cols"] + 2), bool)
+            for k in toks:
+                m[1 + k // pos["cols"], 1 + k % pos["cols"]] = True
+            g = np.any([np.roll(m, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1)], axis=0)
+            return set(np.flatnonzero(g[1:-1, 1:-1].reshape(-1)).tolist())
+        e1 = dilate(sets["evidence"])
+        c1 = dilate(sets["ctrl1"]["tokens"]) - e1 if sets["ctrl1"]["valid"] else None
+        ok = set(ring["evidence_b1"]) == e1 and (ring["ctrl1_b1"] is None if c1 is None else set(ring["ctrl1_b1"]) == c1)
+        tg_r = h.targets(pos, {**sets, **ring})
+        ok &= len(tg_r["evidence_b1"]) == len(e1) and (tg_r["ctrl1_b1"] is None) == (c1 is None)
+        record("15 sets grown by one cell equal a dilation; control clear of E", tid, ok,
+               f"|E|={len(sets['evidence'])} -> {len(e1)}, control 1: {None if c1 is None else (len(sets['ctrl1']['tokens']), len(c1))}")
+
+        # 16 (V1): text positions before the image cannot depend on it, so swapping them changes nothing;
+        # swapping every position from the blurred run gives the blurred run's score
+        inputs_b, pos_b = h.prepare(it, "answer", erased)
+        every = torch.arange(pos_a["S"], device=inputs_a["input_ids"].device)
+        pre = every[:int(pos_a["image_pos"][0])]
+        o, b = h.run(inputs_a, capture=every), h.run(inputs_b, capture=every)
+        s_pre = h.run(inputs_a, patches=dict(positions=pre, cache=b["cache"]))["ld"]
+        s_all = h.run(inputs_a, patches=dict(positions=every, cache=b["cache"]))["ld"]
+        record("16 swap before the image: own score; swap everywhere: donor's", tid, abs(s_pre - o["ld"]) < 1e-3 and abs(s_all - b["ld"]) < 1e-3,
+               f"before the image: {s_pre - o['ld']:+.1e}; every position: {s_all - b['ld']:+.1e}")
+        del o, b
+
     # 6b: patch order, once per grid shape
     for rows, cols in sorted(shapes):
         ok, detail = synthetic_order(h, rows, cols)
@@ -327,7 +367,7 @@ def main():
             failed.append(test)
     for key, vals in INFO.items():
         print(f"note  {key}: min {min(vals):.3g}, max {max(vals):.3g} over {len(vals)} items" + (f" (2**-8 = {2 ** -8:.3g})" if key.startswith("2c") else ""))
-    print(f"free space on scratch: {H.free_gb():.1f} GB")
+    print(f"free space in home: {H.free_gb():.1f} GB")
     assert not failed, f"unit tests failed: {failed}"
     print("ALL UNIT TESTS PASS")
 
