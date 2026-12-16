@@ -1308,3 +1308,15 @@ Deviations from the brief:
 | 4b, donor states | captured under each caption, not once per donor: 4 more passes per item | the states at the image positions do not depend on the caption, but in bf16 the rounding does: between `none` and `asserted` 76% to 81% of the entries differ on the five test items, by at most 160 on states of up to 7,500. In float32 (CPU, one item) the largest difference is 0.005. With the same caption, `ld_patch_all` equals `ld_blur` exactly |
 | Checks of section 9 | run on every item, not on the first 20 | they cost nothing |
 | Stage 6 | its jobs run beside those of Stages 3 to 5 | the model was there and cards were free |
+
+## 16 Dec. V1 Stage 3: COCO core run, Qwen3-VL-4B
+
+| Job | What | Result |
+|---|---|---|
+| 14459429, 14459430, 14459431, 14459432 | four `v1_worker.py` jobs for Stages 3, 4 and 5 of the 4B, 12:45 to 13:48 (ins091, ins083, ins081, ins080) | 61, 61, 61 and 62 min, all end with `V1 WORKER OK`: 96 pieces (50 COCO, 20 diagnostics, 26 FSA), no stop file |
+| 14459766 | merges of Stages 3, 4 and 5 (CPU), 17 s | `MERGE OK`, `DIAG MERGE OK`, `MERGE OK` |
+
+- GPU hours: 4.08 for the four jobs, of which Stage 3 2.17 (estimate 3), Stage 4 0.69 (estimate 1.5), Stage 5 1.20 (estimate 1.5), loading the model 0.02. Total for V1 without the 8B: 4.28 of 16 (0.04 in Stage 0, 0.16 in job 14457621).
+- `internals/results/v1/coco_core_qwen3-vl-4b.parquet`, 0.94 MB: 12,270 rows, 6,270 present (1,000 items) and 6,000 absent (1,000 items), 1,000 images. Present captions: 1,000 rows each, except `human_names` 690 and `human_silent` 580. 116,432 passes.
+- Top token is yes or no in 100% of the 12,270 rows, in each of the four passes that store it (clean, every image token blocked, blank grey image, no image in the prompt).
+- 496 rows were scored twice (job 14457621 and the first piece of the run, on different nodes): the two copies are equal.
