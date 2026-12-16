@@ -1339,3 +1339,11 @@ Jobs and GPU hours: in the entry of Stage 3 (0.69 h, 39,014 passes).
 
 - The checks of section 9 (`ld_patch_all` equals `ld_blur`; swapping the positions before the image changes nothing) ran on every item, and a failure stops the jobs. None failed.
 - 4a, k = 64: one item has fewer than 64 cells outside its boxes; it has no value there.
+
+## 16 Dec. V1 Stage 5: FSA additions, Qwen3-VL-4B
+
+Jobs and GPU hours: in the entry of Stage 3 (1.20 h, 29,284 passes).
+
+- `internals/results/v1/fsa_core_qwen3-vl-4b.parquet`, 0.27 MB: 2,704 rows, 1,872 present (208 items, nine captions) and 832 absent (208 items, four captions), 78 photos. `knockout.parquet` is not changed.
+- Against `knockout.parquet`: 1,872 shared rows, 20 shared columns (9 scores, 11 counts), largest gap 0 in every column (limit 1e-3).
+- Top token is yes or no in 100% of the 2,704 rows, in each of the four passes that store it.
