@@ -1347,3 +1347,15 @@ Jobs and GPU hours: in the entry of Stage 3 (1.20 h, 29,284 passes).
 - `internals/results/v1/fsa_core_qwen3-vl-4b.parquet`, 0.27 MB: 2,704 rows, 1,872 present (208 items, nine captions) and 832 absent (208 items, four captions), 78 photos. `knockout.parquet` is not changed.
 - Against `knockout.parquet`: 1,872 shared rows, 20 shared columns (9 scores, 11 counts), largest gap 0 in every column (limit 1e-3).
 - Top token is yes or no in 100% of the 2,704 rows, in each of the four passes that store it.
+
+## 16 Dec. V1 Stage 6: second model, Qwen3-VL-8B
+
+| Job | What | Result |
+|---|---|---|
+| 14459433, 14459561, 14459562 | three `v1_worker.py` jobs with the 8B, 12:47 to 13:58 (ins081, ins091, ins090) | 71, 67 and 65 min, all end with `V1 WORKER OK`: unit tests, parity, 50 COCO pieces, 20 pieces of 4a; no stop file |
+| 14459767 | merges (CPU), 12 s | `MERGE OK`, `DIAG MERGE OK` |
+
+- GPU hours: 3.39 (estimate 5): core run 2.89, 4a 0.43, tests and parity 0.06, loading the model 0.01. Total for V1: 7.67 of 16.
+- `internals/results/v1/coco_core_qwen3-vl-8b.parquet`, 0.94 MB: 12,270 rows on the same items and captions as the 4B, 116,432 passes. Top token is yes or no in 100% of the rows, in each of the four passes that store it.
+- `internals/results/v1/coco_diag_qwen3-vl-8b.parquet`, 0.11 MB: 1,600 rows (4a, 400 items), 15,992 passes. `ld_clean` and `ld_ko_all` against the core table: largest gap 0 on 1,600 rows each.
+- Unit tests and parity with DJ's published scores: in the entry "checks before the runs". 4b to 4d were not run on the 8B (the brief asks for 4a only).
