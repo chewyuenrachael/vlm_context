@@ -1215,3 +1215,30 @@ Deviations from the brief, decided before any V1 job:
 | 8B parity (Stage 6 step 4) | DJ's three 8B score files are downloaded to `~/vlm_context_data/dj` | the parity stop would otherwise be skipped |
 | Numbered checks of Stage 3 | run as one job on the first 20 present items; the four shards start only if it passes | a failed check then costs minutes, not four shards |
 | Donor states in Stage 4b | once per donor as written if the states under `none` and `asserted` are equal; otherwise captured once per caption | states are bf16, where one step at 1.0 is 0.0078, so "within 1e-3" can only mean equal |
+
+## 16 Dec. V1 Stage 1: FSA tables T0 to T6 and the audit pack
+
+| Job | What | Result |
+|---|---|---|
+| 14457400 | `v1_fsa_tables.py`, first run | stopped by its own check: 24 of 25 values of section 1 reproduced, `answer` control flips 0.22% against 0.0% (see below) |
+| 14457490 (srun) | every reading of "control flips" side by side on `knockout.parquet` | the reading, not the data, makes the difference |
+| 14457522, 14457523 | reruns pinned to one node | cancelled before they started: the pin put the expected start at 17:55 |
+| 14457529 | `v1_fsa_tables.py` | all 26 check values reproduced; reading the output showed a wrong group in T6 (below) |
+| 14457617 | `v1_fsa_tables.py`, final | `FSA TABLES OK`: 26 of 26 check values, 828 numbers. The files in `internals/report/v1/` are from this job |
+| 14457401 | `v1_audit_pack.py`, 17 min 31 s | `AUDIT PACK OK` |
+
+- GPU hours: none. Total for V1: 0.04 of 16.
+- Control flips. The brief gives 0.0% under `answer` and does not say how an item with several control sets is counted. Control set 1 alone gives 0.0% (127 items), and so does the mean score of an item's valid sets (150 items). The scoring notes of version 5, frozen before this, average over every valid set: 0.22% of 150 items, from one set of one item (`2017877268_A0_P`, set 2, score -0.07). The check now tests the two readings that can give the brief's number. T2 and P1 keep the frozen reading, which is never smaller than zero flips.
+- T6 bug, fixed before this commit: the pooled absent group and the 25 partners with the verdict `absent` had the same name, so the pooled numbers were printed twice and the checked group not at all. The pooled group is now "every absent item", the verdict groups "not checked", "checked: absent", "checked: ambiguous".
+- Audit pack, in `internals/audit/`: `fsa_audit.zip` (not in git; 55.0 MB, `index.html` and 286 JPEGs, 78 photos), `fsa_audit_blind.tsv` (416 rows: 208 with boxes, 162 of them with control boxes; 208 as text), `fsa_audit_blind_dj.tsv` (142 rows, 26 photos), `fsa_audit_key.tsv`. Every picture on the page is in the zip; three boxed photos were looked at. An invalid control set is never used, so its boxes are not drawn.
+- The sheet asks about the same X twice on the same photo in 5 cases (4 present pairs: community center, plane, cargo, housing; 1 absent pair: letter). These are separate items in DJ's data, with their own captions and boxes.
+- To fetch the pack, on the Mac: `scp 'ryc2126@insomnia.rcs.columbia.edu:/insomnia001/home/ryc2126/vlm_context/internals/audit/{fsa_audit.zip,fsa_audit_blind.tsv,fsa_audit_blind_dj.tsv}' .`
+
+Changes to shared code in this commit:
+
+| File | Change |
+|---|---|
+| `internals/base.py` (new) | the parts of `harness.py` that need no torch, moved unchanged, so that CPU jobs skip that import. New: `grow`, `ring_sets` (sets grown by one cell) |
+| `internals/harness.py` | imports those parts; new `k_relay`; `targets` also takes the grown sets. Not run on a GPU yet: the unit tests run again before any scoring |
+| disk guard | 8 GB, from section 4 of the V1 brief (5 GB before) |
+| `internals/.gitignore` | part files and the audit zip stay out; `internals/data/` is let in, which the root `.gitignore` would drop |
