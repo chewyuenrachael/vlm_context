@@ -1228,7 +1228,7 @@ Deviations from the brief, decided before any V1 job:
 | 14457401 | `v1_audit_pack.py`, 17 min 31 s | `AUDIT PACK OK` |
 
 - GPU hours: none. Total for V1: 0.04 of 16.
-- Control flips. The brief gives 0.0% under `answer` and does not say how an item with several control sets is counted. Control set 1 alone gives 0.0% (127 items), and so does the mean score of an item's valid sets (150 items). The scoring notes of version 5, frozen before this, average over every valid set: 0.22% of 150 items, from one set of one item (`2017877268_A0_P`, set 2, score -0.07). The check now tests the two readings that can give the brief's number. T2 and P1 keep the frozen reading, which is never smaller than zero flips.
+- Control flips. The brief gives 0.0% under `answer` and does not say how an item with several control sets is counted. Control set 1 alone gives 0.0% (127 items), and so does the mean score of an item's valid sets (150 items). The scoring notes of version 5, frozen before this, average over every valid set: 0.22% of 150 items, from one set of one item (`2017877268_A0_P`, set 2, score -0.07). The check now tests the two readings that can give the brief's number. T2 and P1 keep the frozen reading, which counts every valid set and so can only be stricter for P1's limit than control set 1 alone here.
 - T6 bug, fixed before this commit: the pooled absent group and the 25 partners with the verdict `absent` had the same name, so the pooled numbers were printed twice and the checked group not at all. The pooled group is now "every absent item", the verdict groups "not checked", "checked: absent", "checked: ambiguous".
 - Audit pack, in `internals/audit/`: `fsa_audit.zip` (not in git; 55.0 MB, `index.html` and 286 JPEGs, 78 photos), `fsa_audit_blind.tsv` (416 rows: 208 with boxes, 162 of them with control boxes; 208 as text), `fsa_audit_blind_dj.tsv` (142 rows, 26 photos), `fsa_audit_key.tsv`. Every picture on the page is in the zip; three boxed photos were looked at. An invalid control set is never used, so its boxes are not drawn.
 - The sheet asks about the same X twice on the same photo in 5 cases (4 present pairs: community center, plane, cargo, housing; 1 absent pair: letter). These are separate items in DJ's data, with their own captions and boxes.
@@ -1242,3 +1242,28 @@ Changes to shared code in this commit:
 | `internals/harness.py` | imports those parts; new `k_relay`; `targets` also takes the grown sets. Not run on a GPU yet: the unit tests run again before any scoring |
 | disk guard | 8 GB, from section 4 of the V1 brief (5 GB before) |
 | `internals/.gitignore` | part files and the audit zip stay out; `internals/data/` is let in, which the root `.gitignore` would drop |
+
+## 16 Dec. V1 Stage 2: COCO items
+
+| Job | What | Result |
+|---|---|---|
+| 14457297 | `internals/slurm/03_coco_download.sh`, 29 min 32 s | `COCO DOWNLOAD OK`: 5,000 images (5,000 JPEG files), 80 categories, 36,781 instance annotations, 25,014 captions. Checksums in `~/vlm_context_data/coco/manifest.json`. Both zips deleted |
+| 14457305 (srun), 14457317 | which categories read badly in DJ's question builder | the first hit its 5 min limit while importing the environment from scratch (509 s on a cold node) |
+| 14457417, 14457479, 14457939, 14457999, 14458366, 14458414, 14458454, 14458497 (srun) | how the phrases occur in the val2017 captions; which words the matcher misses. Captions and labels only | 14457939 and the three after 14457999 stopped on errors in my script or lists; the last one is the final state |
+| 14457530 | `v1_coco_items.py` | hit its 30 min limit while still importing |
+| 14457663 | the same, on a warm node, 19 min 5 s | finished; replaced (below) |
+| 14458545 | the same with the final phrase lists, 1 min 0 s | `COCO ITEMS OK`. The files in `internals/data/` are from this job |
+
+- GPU hours: none. Total for V1: 0.04 of 16.
+- Result: 1,000 present and 1,000 absent items on 1,000 images, cap 40 (the largest category has 36), 521 absent items `far` and 479 `cooccur`. Every step with its count: `internals/data/coco_build_report.md`. The token grid computed from the image size equals the processor's own on all 1,000 images.
+- The sheet with 20 random items (`internals/report/v1/coco_boxes_check.jpg`) was looked at: the red boxes are on X, control boxes off it. The file is on disk and not in git: it shows Flickr photos under mixed licences, and the repo is public. `git add -f` adds it if wanted.
+- The item list was built twice, both times before any model saw a COCO image. Ranking the words that are over-represented in captions the first list called silent showed misses: people and activities that imply X ("skier", "surfer", "video game"), plurals ("fruits", "bookshelves"), spellings ("brief case"). One of these could have made skis an absent object on a photo of a skier. The present items, their boxes and the draw did not change. `human_silent` changed or went missing for 107 items, and 477 absent objects changed, most of them because the random `far` draw has other candidates.
+
+Deviations from the brief:
+
+| Point | What is done | Reason |
+|---|---|---|
+| Phrase lists | CHAIR's list, split per category into phrases that name X, phrases that may refer to X or imply it, and phrases that hold a word of X and mean something else. Matching is per category, longest phrase first | "orange", "ski", "desk" and "glass" are in CHAIR as synonyms and often mean something else in these captions |
+| `human_silent`, `other_image`, absent objects | need a caption with no phrase of the first two kinds, so stricter than "does not name X" | a caption about a skier is not silent on skis |
+| `cooccur` | a same-supercategory candidate that never shares an image with X in val2017 does not count as one (89 of 2,839 images) | otherwise the "most often together" rule returns a pair that is never together |
+| Two FSA negations | "two barns" and "two ships" give "There are no barns." and "There are no ships." | "There are no two barns." means something else |
