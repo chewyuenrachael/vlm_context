@@ -1319,7 +1319,7 @@ Deviations from the brief:
 - GPU hours: 4.08 for the four jobs, of which Stage 3 2.17 (estimate 3), Stage 4 0.69 (estimate 1.5), Stage 5 1.20 (estimate 1.5), loading the model 0.02. Total for V1 without the 8B: 4.28 of 16 (0.04 in Stage 0, 0.16 in job 14457621).
 - `internals/results/v1/coco_core_qwen3-vl-4b.parquet`, 0.94 MB: 12,270 rows, 6,270 present (1,000 items) and 6,000 absent (1,000 items), 1,000 images. Present captions: 1,000 rows each, except `human_names` 690 and `human_silent` 580. 116,432 passes.
 - Top token is yes or no in 100% of the 12,270 rows, in each of the four passes that store it (clean, every image token blocked, blank grey image, no image in the prompt).
-- 496 rows were scored twice (job 14457621 and the first piece of the run, on different nodes): the two copies are equal.
+- 248 rows were scored in two jobs (14457621 and the first piece of 14459429, both on ins091): the two copies are equal.
 
 ## 16 Dec. V1 Stage 4: diagnostics on S400, Qwen3-VL-4B
 
@@ -1335,7 +1335,7 @@ Jobs and GPU hours: in the entry of Stage 3 (0.69 h, 39,014 passes).
 | `ld_clean` against the core table | 2,513 | 0 | 1e-3 |
 | `ld_ko_all` against the core table | 1,600 | 0 | 1e-3 |
 | `ld_blur` against the core table | 1,487 | 0 | 1e-3 |
-| rows scored twice: 246 of 4a to 4c, 59,328 of 4d | | 0 | 1e-3 |
+| rows scored in two jobs (14457621, 14459429): 123 of 4a to 4c, 29,664 of 4d | | 0 | 1e-3 |
 
 - The checks of section 9 (`ld_patch_all` equals `ld_blur`; swapping the positions before the image changes nothing) ran on every item, and a failure stops the jobs. None failed.
 - 4a, k = 64: one item has fewer than 64 cells outside its boxes; it has no value there.
