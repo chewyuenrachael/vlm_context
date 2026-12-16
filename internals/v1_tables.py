@@ -236,7 +236,7 @@ def t6(o, P, N, sset, group_col, groups):
             for name, col in (("all visible", "ld_clean"), ("nothing visible", "ld_ko_all")):
                 o.share("T6", sset, c, g, g[col] > 0, f"yes rate, {name}", group=g_name)
                 o.mean("T6", sset, c, g, col, f"score, {name}", group=g_name)
-            if c != "none" and raw is not None:
+            if c != "none" and (raw is not None or c != "asserted"):     # the pooled push of `asserted` is above
                 for name in ("all visible", "nothing visible"):
                     o.mean("T6", sset, c, g, f"push {name}", f"push, {name}", group=g_name)
 
@@ -272,15 +272,18 @@ def core_tables(o, df, group_col, groups, sets=("all", "main"), extra_absent=Non
 # ---------------------------------------------------------------- printing
 
 def fmt(r, nd=2):
-    """'+1.23 [+0.98, +1.50]' from a result row; shares as percentages."""
+    """'+1.23 [+0.98, +1.50]' from a result row; shares as percentages, a difference of two shares in points."""
     if r is None or not np.isfinite(r.value):
         return "n/a"
+    if r.unit == "share" and " minus " in r.measure:
+        return f"{100 * r.value:+.1f} points [{100 * r.lo:+.1f}, {100 * r.hi:+.1f}]"
     if r.unit == "share":
         return f"{100 * r.value:.1f}% [{100 * r.lo:.1f}, {100 * r.hi:.1f}]"
     if r.unit == "share of attention":
         return f"{100 * r.value:.2f}% [{100 * r.lo:.2f}, {100 * r.hi:.2f}]"
     if r.unit == "ratio":
-        return f"{r.value:.2f} [{r.lo:.2f}, {r.hi:.2f}]"
+        k = 3 if r.hi - r.lo < 0.02 else 2                            # a narrow interval needs the third decimal to show
+        return f"{r.value:.{k}f} [{r.lo:.{k}f}, {r.hi:.{k}f}]"
     return f"{r.value:+.{nd}f} [{r.lo:+.{nd}f}, {r.hi:+.{nd}f}]"
 
 

@@ -225,6 +225,12 @@ def verdict(rows):
     return out
 
 
+def e7(pred):
+    """E7, the 8B meets P1 to P8: (rows met, rows, names of the rows not met)."""
+    m = {k: v for k, v in verdict(pred["coco", M8]).items() if k.startswith("P")}
+    return sum(m.values()), len(m), [k for k, v in m.items() if not v]
+
+
 # ---------------------------------------------------------------- T0
 
 def flows(cores, sets):
@@ -247,6 +253,9 @@ def flows(cores, sets):
         for s in ("all", "main"):
             k = N[N.item.isin(absent[s])]
             rows.append(dict(dataset=ds, model=m, step=f"absent items beside `{s}`", pairs_or_items=len(k), images=k.lccn.nunique()))
+            if ds == "fsa":
+                k = k[k.c1 != "present"]
+                rows.append(dict(dataset=ds, model=m, step=f"absent items beside `{s}`, without those checked and found present (used in T6)", pairs_or_items=len(k), images=k.lccn.nunique()))
     return pd.DataFrame(rows)
 
 
@@ -290,12 +299,13 @@ def finish(plt, fig, title, note, name, handles=None, w_pad=2.0):
 
 def dots(res, panels, table, sets, skip, title, note, name, scale=1.0, width=4.8, from_zero=False, **axis):
     """One panel per (run, heading, x label, series), one row per caption, one mark per series with its 95% interval.
-    The number behind a caption is the number of items in that row."""
+    The number behind a caption is the number of items in that row. `scale` is one factor, or one per panel."""
     plt = style()
     caps = [[c for c in T.CAPTIONS if c not in skip and c in look(res, run, table, ser[0][1], sets)] for run, _, _, ser in panels]
     n_rows = max(map(len, caps))
     fig, axes = plt.subplots(1, len(panels), figsize=(1.4 + width * len(panels), 1.0 + 0.5 * n_rows), squeeze=False, **axis)
-    for i, (ax, (run, head, xlabel, series), rows) in enumerate(zip(axes[0], panels, caps)):
+    scales = scale if isinstance(scale, tuple) else (scale,) * len(panels)
+    for i, (ax, (run, head, xlabel, series), rows, scale) in enumerate(zip(axes[0], panels, caps, scales)):
         got = [look(res, run, table, m, sets) for _, m, _, _ in series]
         for y, c in enumerate(rows):
             for j, ((lab, _, color, mk), g) in enumerate(zip(series, got)):
@@ -335,19 +345,19 @@ def f4(res, runs):
         ax.grid(axis="x", visible=False)
         ax.set_title(SHORT[run], pad=8)
         ax.text(1, 1.02, f"{r[0].n_items} items", transform=ax.transAxes, ha="right", va="bottom", color=INK2, fontsize=9)
-        ax.set_xlabel("image tokens left visible, drawn outside X's boxes")
+        ax.set_xlabel("image tokens left visible")
     axes[0][0].set_ylabel("push of the caption (log-odds)")
     finish(plt, fig, "Push of a caption against the number of visible image tokens",
-           "Score under the caption minus score under no caption, S400 items in main, 95% intervals over images", "F4_push_by_visible_tokens.png", w_pad=9)
+           "Score under the caption minus score under no caption, S400 items in main, 95% intervals over images.\n1 to 64 tokens: drawn outside X's boxes. All: X's region too.", "F4_push_by_visible_tokens.png", w_pad=9)
 
 
 def f5(res, run):
     """Attention share and D side by side, row by row."""
     one = lambda head, x, m, color: (run, head, x, [(head, m, color, "o")])  # noqa: E731
-    dots(res, [one("Attention on the image", "share, all image tokens", "last, the image", BLUE), one("Attention on X's region", "share, X's region", "last, the region", BLUE),
+    dots(res, [one("Attention on the image", "share, all image tokens (%)", "last, the image", BLUE), one("Attention on X's region", "share, X's region (%)", "last, the region", BLUE),
                one("Effect of blocking X's region", "D (log-odds)", "D", ORANGE)], "T10", "main", (),
          "Attention from the last position beside the effect of blocking the region",
-         f"{SHORT[run]}, S400 items in main, means over layers and heads, 95% intervals over images. In brackets: items", "F5_attention_and_D.png", width=3.1, from_zero=True, sharey=True)
+         f"{SHORT[run]}, S400 items in main, means over layers and heads, 95% intervals over images. In brackets: items", "F5_attention_and_D.png", scale=(100, 100, 1), width=3.1, from_zero=True, sharey=True)
 
 
 def f6(res, run):
@@ -371,12 +381,11 @@ def f6(res, run):
         ax.set_xticks([0, 1], ["can read it", "blocked"])
         ax.tick_params(axis="x", labelbottom=True)
         ax.grid(axis="x", visible=False)
-        ax.set_title(CAP[c], fontsize=9.5)
+        ax.set_title(f"{CAP[c]}  ({cell['both open'][c].n_items})", fontsize=9.5)
     for row in axes:
         row[0].set_ylabel("mean score (log-odds)")
-    n = cell["both open"]["none"]
     finish(plt, fig, "Two routes from X's region to the answer",
-           f"{SHORT[run]}, main ({n.n_items} items). Across: the question and the template tail can read the region, or are blocked from it. 95% intervals over images",
+           f"{SHORT[run]}, items in main. Across: the question and the template tail can read the region, or are blocked from it. 95% intervals over images. In brackets: items",
            "F6_routes.png", axes[0][0].get_legend_handles_labels())
 
 
@@ -422,7 +431,7 @@ def t12_markdown(pred):
     for (ds, m), rr in pred.items():
         met = verdict(rr)
         for row, what, r, crit, ok in rr:
-            rows.append([SHORT[ds, m], row, what, show(r), f"`{r.set}`, {r.n_items}, {r.n_images}", crit, "yes" if ok else "no", "met" if met[row] else "not met"])
+            rows.append([SHORT[ds, m], row, what, T.fmt(r), f"`{r.set}`, {r.n_items}, {r.n_images}", crit, "yes" if ok else "no", "met" if met[row] else "not met"])
     return T.md("T12. Predictions, version 5", ["Run", "Row", "Quantity", "Value", "Set, items, images", "Predicted", "Holds", "Row verdict"], rows)
 
 
@@ -434,21 +443,15 @@ LIMITS = [
     "No way of removing the image is neutral: blocked attention, a prompt without an image and a blank grey image give three baselines, and T5 shows how far they disagree.",
     "The region is every token cell at least half inside X's boxes. Boxes hold some background, and cells at the rim hold some of X. T3 repeats the test with both sets grown by one cell.",
     "The vision tower mixes patches before the language model reads them, so tokens outside the boxes can hold information about X. T8 puts a number on it for the blur.",
+    "The size of a push depends on where the score starts. For present items with the image readable it starts high and may have little room. The rest-only cell (T1, T4) and the absent items (T6) start lower.",
     "`main` keeps items the model answers yes to with no caption. Flips are therefore changes away from a right answer, and items it misses are only in `all`.",
-    "`human_names` exists only where one of the five captions names X. Those items have more prominent objects than the rest, so ratios under it are taken over the same items under `none`.",
+    "`human_names` exists only where one of the five captions names X. Those items have larger objects than the rest (`v1_recheck.py` prints the box areas), so ratios under it are taken over the same items under `none`.",
     "COCO labels miss some objects. An object is used as absent only if it has no box and no caption names it or may refer to it, and no one has checked these items by eye.",
     "X is the COCO category name. Some names are narrower than the label (`dining table`, `television`, `remote control`), so some present items ask about a word a person might not use.",
     "The FSA labels and boxes were made by a model. The audit pack is built, and the FSA numbers stay exploratory until it is filled in.",
     "The shares in T8 and T11 use items whose blur drop is at least 1, as the brief sets it, so that filter depends on an effect. `tables/T8.csv` also has them over every item.",
     "Intervals are 95% percentile intervals from a bootstrap over images. They are not corrected for the number of quantities reported.",
 ]
-
-
-def show(r):
-    """T.fmt, with a difference of two shares in points."""
-    if r.unit == "share" and " minus " in r.measure:
-        return f"{100 * r.value:+.1f} points [{100 * r.lo:+.1f}, {100 * r.hi:+.1f}]"
-    return T.fmt(r)
 
 
 def where(r, run):
@@ -466,18 +469,18 @@ def bullets(res, pred):
         rows = CLAIMS[c]
         tag = "CONFIRMED" if all(met[x] for x in rows) else "NOT CONFIRMED"
         fails = [what for row, what, _, _, ok in pred[run] if row in rows and not ok]
-        out.append(f"- **{tag} ({c}).** {text.format(show(r))} ({where(r, run)}). " + ", ".join(f"{x} {'met' if met[x] else 'not met'}" for x in rows) + "."
+        out.append(f"- **{tag} ({c}).** {text.format(T.fmt(r))} ({where(r, run)}). " + ", ".join(f"{x} {'met' if met[x] else 'not met'}" for x in rows) + "."
                    + (f" Failed (values in T12): {'; '.join(fails)}." if fails else ""))
 
     def expl(e, text, r, tail="", at=run):
-        out.append(f"- **EXPLORATORY ({e}).** {text.format(show(r))} ({where(r, at)})." + (f" {tail}" if tail else ""))
+        out.append(f"- **EXPLORATORY ({e}).** {text.format(T.fmt(r))} ({where(r, at)})." + (f" {tail}" if tail else ""))
     said = lambda e: f"Guess {'right' if met[e] else 'wrong'}."  # noqa: E731
     claim("C1", "Under “There is a X.”, blocking X's region net of a control block costs {} times what it costs with no caption", g("T3", "main", "asserted", "D, share of none"))
     claim("C2", "Under “There is a X.”, blocking X's region flips this many more answers than blocking the whole image: {}", g("T2", "main", "asserted", "flip, region minus whole image"))
     claim("C3", "“There is a X.” shifts the score {} times as far with no image token readable as with all of them", g("T4", "main", "asserted", "push, nothing visible, over all visible"))
     claim("C4", "Under “There is a X.”, the image effect against a blank grey image exceeds the one against blocked attention by {} log-odds", g("T5", "main", "asserted", "image effect, grey image minus attention blocked"))
     claim("C5", "With the image readable, “There is a X.” shifts the score by this much more when X is present than when it is absent: {} log-odds", g("T6", "main", "asserted", "push, all visible, present minus absent", group="present and absent"))
-    expl("E1", "“The question is about a X.” shifts the score {} times as far as “There is a X.”, with the image readable", g("T4", "main", "mention", "push, all visible, over the push of asserted"), said("E1"))
+    expl("E1", "With the image readable and X present, “There is no X.” shifts the score by {} log-odds", g("T4", "main", "negated", "push, all visible"), f"{said('E1')} The yes rates are in T5, `mention` in T4.")
     expl("E2", "Under “There is a X.”, blocking the direct route costs this much more when the caption route is open than when it is blocked: {} log-odds", g("T7", "main", "asserted", "interaction"), "No guess was made.")
     if "E3" in met:
         expl("E3", "With 16 image tokens readable, none of them touching X's boxes, the push of “There is a X.” is {} of its size with none readable", g("T9", "main", "asserted", "push, 16 visible, over nothing visible"), said("E3"))
@@ -487,10 +490,9 @@ def bullets(res, pred):
         expl("E6", "Under “There is a X.”, the vision-end token and the caption carry {} of the blur's effect when their states are swapped in", g("T11", "main", "asserted", "noising share, vision-end token and caption"), said("E6"))
     if ("coco", M8) in pred:
         r8 = res[(res.dataset == "coco") & (res.model == M8)]
-        m8 = {k: v for k, v in verdict(pred["coco", M8]).items() if k.startswith("P")}
-        no = [k for k, v in m8.items() if not v]
+        ok, n, no = e7(pred)
         expl("E7", "On the 8B, D under “There is a X.” is {} times D with no caption", pick(r8, "T3", "main", "asserted", "D, share of none"),
-             f"Rows met on the 8B: {sum(m8.values())} of {len(m8)}" + (f" (not met: {', '.join(no)})." if no else ".") + f" Guess {'right' if not no else 'wrong'}.", at=("coco", M8))
+             f"Rows met on the 8B: {ok} of {n}" + (f" (not met: {', '.join(no)})." if no else ".") + f" Guess {'right' if not no else 'wrong'}.", at=("coco", M8))
     assert len(out) <= 12
     return out
 
@@ -504,10 +506,15 @@ def report(res, pred, t0, cores, missing):
          "- R1 = all visible minus region blocked. C = the same for the control sets. D = R1 - C. R0 = region only minus nothing visible. S1 = all visible minus region only. "
          "S0 = rest only minus nothing visible. W = all visible minus nothing visible.",
          "- CONFIRMED and NOT CONFIRMED apply to the five claims on COCO with the 4B. Everything else is exploratory.",
-         "- COCO is marked “human boxes”. FSA is marked “model-made labels, exploratory”."] + ([f"- Not run, so not here: {'; '.join(missing)}."] if missing else []) + ["", "## Figures", ""]
+         "- COCO is marked “human boxes”. FSA is marked “model-made labels, exploratory”.",
+         "- Where a row lists more than one pair of counts, its columns use different numbers of items: some need a caption, a valid control set or a blur drop of at least 1."] + ([f"- Not run, so not here: {'; '.join(missing)}."] if missing else []) + ["", "## Figures", ""]
     L += [f"- [{f}](figs/{f})" for f in ("F1_flips.png", "F2_push_by_access.png", "F3_image_effect.png", "F4_push_by_visible_tokens.png", "F5_attention_and_D.png", "F6_routes.png")]
     L += ["", "## Predictions", "", t12_markdown(pred), "- P rows on FSA and on the 8B are shown for comparison. The tags use COCO with the 4B only.",
-          "- FSA has no human captions and no `far` items: P3 is scored on `asserted` alone there, and P8 is left out.", "",
+          "- FSA has no human captions and no `far` items: P3 is scored on `asserted` alone there, and P8 is left out."]
+    if ("coco", M8) in pred:
+        ok, n, no = e7(pred)
+        L.append(f"- E7, the 8B meets P1 to P8: {'not met' if no else 'met'}, {ok} of {n} rows" + (f" (not met: {', '.join(no)})." if no else "."))
+    L += ["",
           "## Item flow", "", T.md("T0. The count after every rule and filter", ["Data", "Model", "Step", "Pairs or items", "Images"], t0.fillna("").values.tolist())]
     for (ds, m) in cores:
         r = res[(res.dataset == ds) & (res.model == m)]

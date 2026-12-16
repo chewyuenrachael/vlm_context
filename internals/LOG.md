@@ -1359,3 +1359,40 @@ Jobs and GPU hours: in the entry of Stage 3 (1.20 h, 29,284 passes).
 - `internals/results/v1/coco_core_qwen3-vl-8b.parquet`, 0.94 MB: 12,270 rows on the same items and captions as the 4B, 116,432 passes. Top token is yes or no in 100% of the rows, in each of the four passes that store it.
 - `internals/results/v1/coco_diag_qwen3-vl-8b.parquet`, 0.11 MB: 1,600 rows (4a, 400 items), 15,992 passes. `ld_clean` and `ld_ko_all` against the core table: largest gap 0 on 1,600 rows each.
 - Unit tests and parity with DJ's published scores: in the entry "checks before the runs". 4b to 4d were not run on the 8B (the brief asks for 4a only).
+
+## 16 Dec. V1 Stage 7: analysis and report
+
+| Job (CPU) | What | Result |
+|---|---|---|
+| 14462289, 14462450 (srun) | `v1_analyze.py` on the 4B tables, while the 8B ran | `V1 ANALYZE OK`; used to find display faults |
+| 14462637, 14462750 | the same on all tables | `V1 ANALYZE OK` |
+| 14462369, 14462728, 14462778 (srun) | first versions of the recheck | agree, except the one interval end below |
+| 14462854 | `v1_recheck.py` | `V1 RECHECK OK` |
+| 14462882 | `v1_analyze.py`, final, 57 s | 3,798 numbers; the files in `internals/report/v1/` are from this job. All 14 tables are byte-identical to the rechecked ones |
+
+- GPU hours: none. Total for V1: 7.67 of 16 (Stage 0 0.04, checks 0.16, Stages 3 to 5 4.08, Stage 6 3.39).
+- Report: `internals/report/v1/V1_RESULTS.md`, `tables/T0.csv` to `T12.csv`, `figs/F1` to `F6` (all six looked at).
+- `v1_recheck.py` imports nothing from `internals/`, and has its own set definitions and bootstrap. 64 rows of T12 and 52 values outside it: largest gap 5e-6, the rounding of the CSV files. Interval ends differ by at most 3.0% of the interval's width, except one: the upper end of the 8B's yes rate on the grey image is 1.60% in the first recheck and 1.71% in T12, one item in 935, the smallest step that share can take.
+
+Claims, scored by the rules frozen in version 5 (set `main`):
+
+| Claim | Rows | Tag (COCO, 4B) | COCO, 4B | COCO, 8B | FSA, 4B (model-made labels) |
+|---|---|---|---|---|---|
+| C1 | P1, P2, P3 | CONFIRMED | D over D under `none`: `asserted` 1.04 [1.02, 1.05], `human_names` 0.75 [0.71, 0.78] | 1.02 [0.99, 1.04], 0.82 [0.78, 0.86]; met | `asserted` 0.90 [0.85, 0.96]; met |
+| C2 | P4 | CONFIRMED | +22.1 points [+19.4, +24.8] | +12.1 [+10.1, +14.2]; met | +8.5 [+3.9, +13.8]; met |
+| C3 | P5 | NOT CONFIRMED | push over the all-visible push: nothing visible 4.00, region only 0.59 [0.54, 0.64] (limit 0.65), rest only 0.87 | 5.20, 1.02, 0.99; met | 2.75, 1.06, 1.15; met |
+| C4 | P6 | CONFIRMED | +23.78 [+23.58, +23.97] | +29.17 [+29.04, +29.31]; met | +20.18 [+19.12, +21.28]; met |
+| C5 | P7, P8 | CONFIRMED | +0.97 [+0.79, +1.15] (limit 2.0); `far` yes 1.0%, blocked 100% | +2.33 [+2.14, +2.52]: P7 not met; P8 met | -1.03 [-1.72, -0.30]; P7 met, no P8 |
+
+- P1 to P7 get the same verdicts on `all` as on `main`, in all three runs. P8 is defined on every `far` item.
+- Guesses: E1, E3, E4 and E6 right. E4 only just: 0.209 [0.206, 0.212] against 0.20. E5 wrong: 0.38 against at least 0.40, and 0.08 against at least 0.15. E7 wrong: the 8B meets 7 of 8 rows.
+
+Changed after the first numbers were seen (display only; no number, set or limit changed):
+
+| What | Change |
+|---|---|
+| Bullet E1 | leads with the push of `negated` (-19.80), not with the ratio of `mention`. Both were coded as parts of E1 before the run, both are in T12 |
+| T2, ratios | the difference of two shares is printed in points; a ratio with an interval under 0.02 wide gets a third decimal |
+| T0, T6 | T0 also counts the FSA partners left out as checked and found present; T6 also has the pooled push of every caption on absent items |
+| F4, F5, F6 | note on what "all" holds; attention in percent; items per panel |
+| Limits | one added (the size of a push depends on where the score starts), one reworded after measuring it (median box area 10.4% of the image with `human_names`, 5.9% without) |
